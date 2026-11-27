@@ -98,6 +98,21 @@ python -m tarneebot dataset \
   --base-deals 25 --duplicates \
   --seed 3106 --agent-seed 40 --policy rule
 ```
+Evaluate the bidding model:
+
+```bash
+python -m pip install numpy
+python train_bidding.py
+```
+
+The script compares ridge regression with the rule-based estimator using five
+folds grouped by base deal. On the included dataset, ridge regression achieved
+a mean absolute error of 1.185 tricks, compared with 1.361 for the rule-based
+estimator. Predictions were within one trick 52.5% of the time for ridge
+regression and 46.5% for the rule-based estimator.
+
+NumPy is only needed for this evaluation script. In-game bidding still uses the
+rule-based estimator.
 
 ## Windows
 
