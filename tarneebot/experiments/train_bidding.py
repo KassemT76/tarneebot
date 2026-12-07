@@ -1,3 +1,9 @@
+"""Grouped 5-fold evaluation of ridge regression against RuleAgent's trick estimate.
+
+Run from the repository root: python -m tarneebot.experiments.train_bidding
+Needs numpy, unlike the rest of the package.
+"""
+
 import argparse
 import csv
 import json
@@ -5,8 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from tarneebot.agents import RuleAgent
-from tarneebot.cards import Card, Suit
+from ..agents.rule_agent import RuleAgent
+from ..game.cards import Card, Suit
 
 
 def load_dataset(csv_path):

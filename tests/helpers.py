@@ -1,9 +1,9 @@
 from tarneebot import Game
 from tarneebot.agents import RandomAgent, RuleAgent
-from tarneebot.cards import SUITS, full_deck
-from tarneebot.rules import eligible_suits
-from tarneebot.runner import start_contract
-from tarneebot.state import AcceptDeal, Phase
+from tarneebot.game.cards import SUITS, full_deck
+from tarneebot.game.rules import eligible_suits
+from tarneebot.experiments.simulate import start_contract
+from tarneebot.game.state import AcceptDeal, Phase
 
 
 def hands_with(hand, seat=1):

@@ -10,10 +10,10 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-tarneebot = "tarneebot.cli:main"
+tarneebot = "tarneebot.ui.cli:main"
 
 [project.gui-scripts]
-tarneebot-gui = "tarneebot.gui:main"
+tarneebot-gui = "tarneebot.ui.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["tarneebot*"]

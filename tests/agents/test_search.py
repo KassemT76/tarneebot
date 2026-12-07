@@ -2,7 +2,7 @@ from functools import lru_cache
 import pickle
 import unittest
 
-from tarneebot.search import AlphaBetaSolver, SearchLimits, position_from_game
+from tarneebot.agents.sampled_agent import AlphaBetaSolver, SearchLimits, position_from_game
 from tests.helpers import late_game
 
 

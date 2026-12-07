@@ -16,7 +16,7 @@ order and sets below were confirmed by the group on 2026-11-18.
 - The dealer shuffles and deals counter-clockwise in packets of 4-4-4-1: four
   cards to each player three times, then one card each. The player on the dealer's
   right is dealt first and the dealer is dealt last (`deal_cards()` in
-  `tarneebot/cards.py`). With a fair shuffle this gives the same odds as any other
+  `tarneebot/game/cards.py`). With a fair shuffle this gives the same odds as any other
   dealing order; it is implemented this way to match the table.
 - The player on the dealer's right, `(dealer + 1) % 4`, bids first.
 - The deal passes to the right after a scored deal. It stays with the same dealer
@@ -79,5 +79,5 @@ winner) and `GuiSession` keeps the tally. Saved replays contain one game record
 per set.
 
 These scoring choices, including zero for defenders on a successful contract,
-are centralized in `score_changes()` in `tarneebot/rules.py`. Redeals score
+are centralized in `score_changes()` in `tarneebot/game/rules.py`. Redeals score
 nothing. Run limits report an unfinished game and do not change any rule.

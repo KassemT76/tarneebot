@@ -5,12 +5,12 @@ import random
 import unittest
 
 from tarneebot import Game, Suit
-from tarneebot.cards import full_deck
-from tarneebot.rules import eligible_suits
-from tarneebot.runner import start_contract
-from tarneebot.sampled_agent import SampledSearchAgent
-from tarneebot.sampling import UniformSampler, known_voids
-from tarneebot.search import SearchLimits
+from tarneebot.game.cards import full_deck
+from tarneebot.game.rules import eligible_suits
+from tarneebot.experiments.simulate import start_contract
+from tarneebot.agents.sampled_agent import SampledSearchAgent
+from tarneebot.agents.sampled_agent import UniformSampler, known_voids
+from tarneebot.agents.sampled_agent import SearchLimits
 from tests.helpers import late_game
 
 
@@ -123,7 +123,7 @@ class SamplingTests(unittest.TestCase):
         self.assertEqual(set(a.last_stats["mean_values"]), {str(a.card) for a in observation.legal_actions})
 
     def test_sampled_agents_complete_a_deal(self):
-        from tarneebot.runner import run_simulation
+        from tarneebot.experiments.simulate import run_simulation
         record = run_simulation(("sampled",) * 4, seed=9, samples=2, limits=SearchLimits(2, 300))
         self.assertEqual(record["status"], "complete")
         self.assertEqual(sum(record["games"][0]["results"][0]["team_tricks"]), 13)

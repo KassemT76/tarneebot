@@ -8,11 +8,12 @@ from contextlib import redirect_stdout
 import unittest
 
 from tarneebot import Card, Game, Suit
-from tarneebot.cli import main
-from tarneebot.dataset import FEATURE_COLUMNS, generate_dataset, hand_features
-from tarneebot.engine import deal_identity
-from tarneebot.rules import minimum_contract, team_of
-from tarneebot.runner import make_agents, play_deal, start_contract
+from tarneebot.ui.cli import main
+from tarneebot.experiments.dataset import FEATURE_COLUMNS, generate_dataset, hand_features
+from tarneebot.game.engine import deal_identity
+from tarneebot.game.rules import minimum_contract, team_of
+from tarneebot.agents import make_agents
+from tarneebot.experiments.simulate import play_deal, start_contract
 
 
 class DatasetTests(unittest.TestCase):

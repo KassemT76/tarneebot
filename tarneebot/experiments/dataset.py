@@ -5,10 +5,12 @@ import hashlib
 from pathlib import Path
 import random
 
-from .cards import Card, SUITS, Suit, deal_cards
-from .engine import Game, deal_identity
-from .rules import minimum_contract, team_of
-from .runner import make_agents, play_deal, start_contract, write_json
+from ..agents import make_agents
+from ..game.cards import Card, SUITS, Suit, deal_cards
+from ..game.engine import Game, deal_identity
+from ..game.rules import minimum_contract, team_of
+from .logs import write_json
+from .simulate import play_deal, start_contract
 
 
 FEATURE_COLUMNS = ["aces", "kings", "queens", "jacks", "high_card_points",

@@ -137,3 +137,18 @@ def action_from_dict(data: dict) -> Action:
         return PlayCard(Card.parse(data["card"]))
     actions = {"accept": AcceptDeal, "redeal": RequestRedeal, "pass": Pass}
     return actions[kind]()
+
+
+def action_label(action: Action) -> str:
+    """Short human-readable text for an action, used by the terminal and the GUI."""
+    if isinstance(action, Bid):
+        return f"bid {action.amount}"
+    if isinstance(action, ChooseTrump):
+        return f"choose trump {action.suit.value}"
+    if isinstance(action, PlayCard):
+        return f"play {action.card}"
+    if isinstance(action, RequestRedeal):
+        return "request a redeal (no honors)"
+    if isinstance(action, AcceptDeal):
+        return "keep this hand"
+    return "pass"
