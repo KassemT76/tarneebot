@@ -209,7 +209,7 @@ class TarneebApp:
         self.history.pack(fill="both", expand=True, pady=(0, 10))
 
     def new_match(self, settings: Settings):
-        # Starts a fresh match with these settings and resets the table.
+        """Starts a fresh match with these settings and resets the table."""
 
         # Old worker results must not be applied to a newly started match.
         self.generation += 1
@@ -222,7 +222,7 @@ class TarneebApp:
         self._render()
 
     def _new_from_form(self):
-        # Starts a new match from the seat and AI chosen in the side panel.
+        """Starts a new match from the seat and AI chosen in the side panel."""
 
         try:
             # No seed: every New match click shuffles fresh cards.
@@ -283,7 +283,8 @@ class TarneebApp:
 
                 # Only the detached observation goes to the worker, never Tk or the engine.
                 def choose():
-                    # Runs on the worker thread: asks the agent and queues the answer.
+                    """Runs on the worker thread: asks the agent and queues the answer."""
+
                     try:
                         action = agent.choose_action(observation)
                         self.queue.put((generation, player, action, None))
@@ -340,7 +341,7 @@ class TarneebApp:
         self._render()
 
     def _human_action(self, action):
-        # Applies a click from the human, unless the game is paused or a trick is on hold.
+        """Applies a click from the human, unless the game is paused or a trick is on hold."""
 
         if self.failure or time.monotonic() < self.hold_until:
             return
@@ -349,7 +350,7 @@ class TarneebApp:
             self._apply_action(self.session.settings.human_seat, action)
 
     def _next_deal(self):
-        # Starts the next deal of the set (the "Next deal" button).
+        """Starts the next deal of the set (the "Next deal" button)."""
 
         if self.session.limit_message():
             return
@@ -361,7 +362,7 @@ class TarneebApp:
         self._render()
 
     def _next_set(self):
-        # Starts the next set at 0-0 (the "Next set" button).
+        """Starts the next set at 0-0 (the "Next set" button)."""
 
         self.session.next_set()
         self.display_trick = None
@@ -370,7 +371,7 @@ class TarneebApp:
         self._render()
 
     def _render(self):
-        # Redraws everything: scores, the table, the side panel, and the history.
+        """Redraws everything: scores, the table, the side panel, and the history."""
 
         # Scores are shown from the human's side: "us" and "them".
         obs = self.session.observation()
@@ -630,13 +631,15 @@ class TarneebApp:
         canvas.create_text(cx, height - 17, text=hint, fill="#b6cfbb", font=("Segoe UI", 9))
 
     def _draw_back(self, x, y, width, height):
-        # Draws a face-down card at (x, y).
+        """Draws a face-down card at (x, y)."""
         self.canvas.create_rectangle(x, y, x + width, y + height, fill="#2d6381", outline="#d3e0d9")
         self.canvas.create_rectangle(x + 4, y + 4, x + width - 4, y + height - 4, outline="#8eb2be")
 
     def _draw_card(self, card, x, y, width, height, tag="", highlighted=False, dimmed=False):
-        # Draws a face-up card at (x, y): red for hearts and diamonds, gold border
-        # when highlighted, greyed when dimmed. `tag` lets clicks be bound to it.
+        """
+        Draws a face-up card at (x, y): red for hearts and diamonds, gold border
+        when highlighted, greyed when dimmed. `tag` lets clicks be bound to it.
+        """
 
         color = "#b9423b" if card.suit in (Suit.HEARTS, Suit.DIAMONDS) else "#193b32"
         fill = "#d3ddd4" if dimmed else "#fffdf5"
@@ -654,7 +657,7 @@ class TarneebApp:
                                 anchor="se", font=("Segoe UI Symbol", 20), tags=tag)
 
     def save_replay(self):
-        # Asks where to save, then writes the match's replay log as JSON.
+        """Asks where to save, then writes the match's replay log as JSON."""
 
         path = filedialog.asksaveasfilename(parent=self.root, title="Save match replay",
                                            defaultextension=".json", filetypes=[("Replay log", "*.json")],
@@ -667,7 +670,8 @@ class TarneebApp:
                 messagebox.showerror("Could not save replay", str(error), parent=self.root)
 
     def show_rules(self):
-        # Shows a summary of the house rules in a pop-up (see docs/rules.md for the full rules).
+        """Shows a summary of the house rules in a pop-up (see docs/rules.md for the full rules)."""
+
         messagebox.showinfo("Tarneeb rules",
             "You and the opposite seat are partners. Everything goes counter-clockwise.\n\n"
             "Dealing: the first dealer is random. The dealer deals 4-4-4-1, starting with the player "
@@ -684,12 +688,12 @@ class TarneebApp:
             "Before bidding, a hand with no J/Q/K/A can request a redeal.", parent=self.root)
 
     def _callback_error(self, error_type, error, traceback):
-        # Pauses the game and shows a message if any Tkinter callback crashes.
+        """Pauses the game and shows a message if any Tkinter callback crashes."""
         self.failure = f"Game paused: {error}. Start a new match."
         messagebox.showerror("Tarneebot", self.failure, parent=self.root)
 
     def close(self):
-        # Stops the timer, ignores any AI still thinking, and closes the window.
+        """Stops the timer, ignores any AI still thinking, and closes the window."""
 
         self.closed = True
         self.generation += 1
@@ -770,7 +774,7 @@ def smoke_test(settings: Settings, output: Path) -> int:
 
 
 def main(argv=None) -> int:
-    # Reads the command-line options and opens the window (or runs the smoke test).
+    """Reads the command-line options and opens the window (or runs the smoke test)."""
 
     parser = argparse.ArgumentParser(description="Tarneebot desktop game")
     parser.add_argument("--seed", type=int, default=None, help="replay a specific match (default: fresh cards)")

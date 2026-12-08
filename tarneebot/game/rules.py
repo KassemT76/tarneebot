@@ -13,13 +13,15 @@ from .state import PlayedCard
 
 
 def team_of(player: int) -> int:
-    # Computes the team (0 or 1) that a seat belongs to. Seats 0 and 2 are partners.
+    """Computes the team (0 or 1) that a seat belongs to. Seats 0 and 2 are partners."""
     return player % 2
 
 
 def minimum_contract(count: int) -> int:
-    # Computes the lowest bid that allows a suit as trump, given how many cards
-    # of that suit the bidder holds: 7 for fewer than 7 cards, otherwise count + 1.
+    """
+    Computes the lowest bid that allows a suit as trump, given how many cards
+    of that suit the bidder holds: 7 for fewer than 7 cards, otherwise count + 1.
+    """
 
     if type(count) is not int or not 0 <= count <= 13:
         raise ValueError("suit count must be in 0..13")
@@ -28,7 +30,7 @@ def minimum_contract(count: int) -> int:
 
 
 def eligible_suits(hand: Sequence[Card], bid: int) -> tuple[Suit, ...]:
-    # Returns the suits this hand may choose as trump for a given bid.
+    """Returns the suits this hand may choose as trump for a given bid."""
 
     if type(bid) is not int or not 7 <= bid <= 13:
         return ()
@@ -39,12 +41,12 @@ def eligible_suits(hand: Sequence[Card], bid: int) -> tuple[Suit, ...]:
 
 
 def can_request_redeal(hand: Sequence[Card]) -> bool:
-    # Checks whether a hand may ask for a redeal: only if it has no J, Q, K or A.
+    """Checks whether a hand may ask for a redeal: only if it has no J, Q, K or A."""
     return not any(card.rank >= 11 for card in hand)
 
 
 def legal_cards(hand: Sequence[Card], trick: Sequence[PlayedCard]) -> tuple[Card, ...]:
-    # Returns the cards a player may play: they must follow the led suit if they can.
+    """Returns the cards a player may play: they must follow the led suit if they can."""
 
     if trick:
         following = tuple(card for card in hand if card.suit == trick[0].card.suit)
@@ -56,16 +58,18 @@ def legal_cards(hand: Sequence[Card], trick: Sequence[PlayedCard]) -> tuple[Card
 
 
 def trick_winner(plays: Sequence[PlayedCard], trump: Suit) -> int:
-    # Returns the seat that wins a trick: highest trump, else highest card of the led suit.
+    """Returns the seat that wins a trick: highest trump, else highest card of the led suit."""
 
     if not plays:
         raise ValueError("an empty trick has no winner")
 
     led = plays[0].card.suit
 
-    # Ranks each play: trump beats the led suit, which beats any other suit.
-    # Within the same group, the higher rank wins.
     def strength(play: PlayedCard) -> tuple[int, int]:
+        """
+        Ranks each play: trump beats the led suit, which beats any other suit.
+        Within the same group, the higher rank wins.
+        """
         suit = play.card.suit
         return (2 if suit == trump else 1 if suit == led else 0, play.card.rank)
 
@@ -123,6 +127,8 @@ def score_changes(bidder: int, bid: int, tricks: Sequence[int]) -> tuple[int, in
 
 
 def cheap_card_key(card: Card, trump: Suit) -> tuple[bool, int, int]:
-    # Returns a sort key where the "cheapest" card to give away comes first:
-    # non-trump before trump, then low rank before high, then suit order to break ties.
+    """
+    Returns a sort key where the "cheapest" card to give away comes first:
+    non-trump before trump, then low rank before high, then suit order to break ties.
+    """
     return card.suit == trump, card.rank, SUITS.index(card.suit)

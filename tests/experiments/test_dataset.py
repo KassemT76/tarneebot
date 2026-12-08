@@ -25,10 +25,11 @@ from tarneebot.agents import make_agents
 from tarneebot.experiments.simulate import play_deal, start_contract
 
 
-# Tests for hand_features and generate_dataset.
 class DatasetTests(unittest.TestCase):
+    """Tests for hand_features and generate_dataset."""
+
     def test_features_use_own_hand_and_proposed_trump(self):
-        # Checks the features come only from the bidder's own hand and the proposed trump.
+        """Checks the features come only from the bidder's own hand and the proposed trump."""
 
         hand = tuple(map(Card.parse, "AS KS QS 2S AH 3H 4H 5H 6H 2C 3C 4C 5C".split()))
         features = hand_features(hand, Suit.SPADES)
@@ -41,7 +42,7 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(set(features), set(FEATURE_COLUMNS))
 
     def test_generation_reproduction_and_grouped_folds(self):
-        # Checks the same seeds give the same CSV and every base deal stays in one fold.
+        """Checks the same seeds give the same CSV and every base deal stays in one fold."""
 
         with tempfile.TemporaryDirectory() as directory:
             first, second = Path(directory) / "first.csv", Path(directory) / "second.csv"
@@ -71,7 +72,7 @@ class DatasetTests(unittest.TestCase):
             self.assertEqual(metadata, json.loads(first.with_suffix(".metadata.json").read_text(encoding="utf-8")))
 
     def test_recorded_seed_reproduces_a_label(self):
-        # Checks a row's recorded seeds can replay its deal and give the same label.
+        """Checks a row's recorded seeds can replay its deal and give the same label."""
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "data.csv"
@@ -90,7 +91,7 @@ class DatasetTests(unittest.TestCase):
                 self.assertEqual(game.team_tricks[team_of(bidder)], int(row["team_tricks"]))
 
     def test_cli_generates_csv_and_metadata(self):
-        # Checks `python -m tarneebot dataset` writes the CSV and its metadata.
+        """Checks `python -m tarneebot dataset` writes the CSV and its metadata."""
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sample.csv"
@@ -101,7 +102,7 @@ class DatasetTests(unittest.TestCase):
             self.assertTrue(path.with_suffix(".metadata.json").exists())
 
     def test_invalid_dataset_configuration(self):
-        # Checks invalid counts or policies are rejected.
+        """Checks invalid counts or policies are rejected."""
         for kwargs in ({"base_deals": 0}, {"rollouts": 0}, {"policy": "human"}):
             with self.assertRaises(ValueError):
                 generate_dataset("unused.csv", **kwargs)

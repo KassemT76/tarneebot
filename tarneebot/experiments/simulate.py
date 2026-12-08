@@ -21,14 +21,15 @@ from ..game.state import AcceptDeal, Bid, ChooseTrump, Pass, Phase
 from .logs import game_record
 
 
-# Raised when a run hits one of its safety limits (too many redeals or deals).
 class RunLimitExceeded(RuntimeError):
-    pass
+    """Raised when a run hits one of its safety limits (too many redeals or deals)."""
 
 
 def play_deal(game: Game, agents: tuple[Agent, ...], max_redeals: int = 100) -> None:
-    # Plays the game's current deal to the end, asking each agent for its move.
-    # Stops with RunLimitExceeded if players keep asking for redeals.
+    """
+    Plays the game's current deal to the end, asking each agent for its move.
+    Stops with RunLimitExceeded if players keep asking for redeals.
+    """
 
     if len(agents) != 4 or type(max_redeals) is not int or max_redeals < 0:
         raise ValueError("need four agents and a nonnegative redeal limit")
@@ -46,9 +47,11 @@ def play_deal(game: Game, agents: tuple[Agent, ...], max_redeals: int = 100) -> 
 
 
 def start_contract(game: Game, bidder: int, bid: int, trump: Suit) -> None:
-    # Forces a chosen contract on a fresh deal, using only legal engine actions:
-    # everyone keeps their hand, the others pass, `bidder` bids, and picks `trump`.
-    # Used to set up controlled experiments and tests.
+    """
+    Forces a chosen contract on a fresh deal, using only legal engine actions:
+    everyone keeps their hand, the others pass, `bidder` bids, and picks `trump`.
+    Used to set up controlled experiments and tests.
+    """
 
     # Step 1: check the deal has not started and the contract is legal for this hand.
     fresh = game.phase == Phase.REDEAL or (game.phase == Phase.AUCTION and not game.auction)

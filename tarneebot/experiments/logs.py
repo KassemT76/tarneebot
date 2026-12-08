@@ -18,24 +18,25 @@ from ..game.state import action_from_dict
 
 
 def game_record(game: Game) -> dict:
-    # Packs a Game's seed, full event log, deal results and final scores into a dict.
+    """Packs a Game's seed, full event log, deal results and final scores into a dict."""
     return {"seed": game.seed, "target_score": game.target_score,
             "events": game.events, "results": [asdict(result) for result in game.results],
             "scores": list(game.scores), "winner": game.match_winner}
 
 
 def write_json(path: str | Path, data: dict):
-    # Saves `data` as indented JSON, creating the folder if needed.
-
+    """Saves `data` as indented JSON, creating the folder if needed."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def replay_game(record: dict) -> Game:
-    # Rebuilds a game by reapplying every logged action from the same seed, then
-    # checks the replay matches the record exactly (deals, tricks and scores).
-    # Raises ValueError if it does not.
+    """
+    Rebuilds a game by reapplying every logged action from the same seed, then
+    checks the replay matches the record exactly (deals, tricks and scores).
+    Raises ValueError if it does not.
+    """
 
     # Step 1: start from the recorded seed and first dealer.
     starts = [event for event in record["events"] if event["kind"] == "deal_started"]

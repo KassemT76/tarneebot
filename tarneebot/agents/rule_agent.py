@@ -19,12 +19,27 @@ from ..game.state import (AcceptDeal, Action, Bid, Observation, Pass, Phase,
                           PlayedCard, RequestRedeal)
 
 
-# The numbers in RuleAgent's trick-estimate formula, kept separate so they can be
-# tuned or swapped without touching the agent:
-#   tricks = base + ace*A + king*K + queen*Q + jack*J
-#            + long_suit * (trump cards beyond 3) + extra_length * (trump cards beyond 5)
 @dataclass(frozen=True)
 class HeuristicWeights:
+    """
+    The numbers in RuleAgent's trick-estimate formula, kept separate so they
+    can be tuned without touching the agent.
+
+    tricks = base + ace*A + king*K + queen*Q + jack*J
+             + long_suit * (trump cards beyond 3) + extra_length * (trump cards beyond 5)
+
+    Attributes
+    ----------
+    base : float
+        Starting estimate before counting any cards (3.0).
+    ace, king, queen, jack : float
+        Tricks credited for each honour card, in any suit (1.0, 0.65, 0.35, 0.15).
+    long_suit : float
+        Extra tricks per trump card beyond the third (0.75).
+    extra_length : float
+        A further bonus per trump card beyond the fifth (0.4).
+    """
+
     base: float = 3.0
     ace: float = 1.0
     king: float = 0.65
@@ -50,12 +65,14 @@ class RuleAgent:
     """
 
     def __init__(self, weights: HeuristicWeights = HeuristicWeights()):
-        # Stores the formula weights (the defaults unless others are given).
+        """Stores the formula weights (the defaults unless others are given)."""
         self.weights = weights
 
     def estimate_tricks(self, hand: tuple[Card, ...], trump: Suit) -> float:
-        # Computes how many tricks this hand should take with `trump` as trump,
-        # using the HeuristicWeights formula. Capped at 13.
+        """
+        Computes how many tricks this hand should take with `trump` as trump,
+        using the HeuristicWeights formula. Capped at 13.
+        """
 
         w = self.weights
 

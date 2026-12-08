@@ -12,8 +12,15 @@ import random
 from typing import Iterable
 
 
-# One of the four suits. The value is the letter used in card names (AS, 10H).
 class Suit(str, Enum):
+    """
+    One of the four suits. The value is the letter used in card names (AS, 10H).
+
+    Members
+    -------
+    CLUBS = "C", DIAMONDS = "D", HEARTS = "H", SPADES = "S"
+    """
+
     CLUBS = "C"
     DIAMONDS = "D"
     HEARTS = "H"
@@ -27,15 +34,24 @@ SUITS = tuple(Suit)
 RANK_NAMES = {11: "J", 12: "Q", 13: "K", 14: "A"}
 
 
-# One playing card. Immutable, so cards can go in sets and be used as dict keys.
-# Ranks run 2 to 14, where 11 = jack, 12 = queen, 13 = king and 14 = ace.
 @dataclass(frozen=True)
 class Card:
+    """
+    One playing card. Immutable, so cards can go in sets and be used as dict keys.
+
+    Attributes
+    ----------
+    suit : Suit
+        The card's suit.
+    rank : int
+        2 to 14, where 11 = jack, 12 = queen, 13 = king and 14 = ace.
+    """
+
     suit: Suit
     rank: int
 
     def __post_init__(self):
-        # Checks that the suit and rank are valid as soon as a card is made.
+        """Checks that the suit and rank are valid as soon as a card is made."""
 
         if not isinstance(self.suit, Suit):
             raise ValueError("suit must be a Suit")
@@ -44,12 +60,12 @@ class Card:
             raise ValueError("rank must be an integer from 2 to 14")
 
     def __str__(self) -> str:
-        # Returns the short card name, such as AS or 10H.
+        """Returns the short card name, such as AS or 10H."""
         return f"{RANK_NAMES.get(self.rank, str(self.rank))}{self.suit.value}"
 
     @classmethod
     def parse(cls, text: str) -> "Card":
-        # Builds a Card from a short name such as AS, 10H, or TH (T also means 10).
+        """Builds a Card from a short name such as AS, 10H, or TH (T also means 10)."""
 
         text = text.strip().upper()
         if len(text) < 2:
@@ -64,17 +80,17 @@ class Card:
 
 
 def card_key(card: Card) -> tuple[int, int]:
-    # Returns a sort key that groups cards by suit, then orders them by rank.
+    """Returns a sort key that groups cards by suit, then orders them by rank."""
     return SUITS.index(card.suit), card.rank
 
 
 def sorted_hand(cards: Iterable[Card]) -> tuple[Card, ...]:
-    # Returns the cards sorted by suit, then rank, the way a hand is displayed.
+    """Returns the cards sorted by suit, then rank, the way a hand is displayed."""
     return tuple(sorted(cards, key=card_key))
 
 
 def full_deck() -> tuple[Card, ...]:
-    # Returns all 52 cards in a fixed order (unshuffled).
+    """Returns all 52 cards in a fixed order (unshuffled)."""
     return tuple(Card(suit, rank) for suit in SUITS for rank in range(2, 15))
 
 
@@ -83,9 +99,11 @@ DEAL_PACKETS = (4, 4, 4, 1)
 
 
 def deal_cards(rng: random.Random, dealer: int = 0) -> tuple[tuple[Card, ...], ...]:
-    # Shuffles the deck and deals four sorted 13-card hands, indexed by seat.
-    # Like the real table: counter-clockwise, in packets of 4-4-4-1, starting with
-    # the player on the dealer's right (seat dealer + 1) and ending with the dealer.
+    """
+    Shuffles the deck and deals four sorted 13-card hands, indexed by seat.
+    Like the real table: counter-clockwise, in packets of 4-4-4-1, starting with
+    the player on the dealer's right (seat dealer + 1) and ending with the dealer.
+    """
 
     # Step 1: shuffle a fresh deck.
     deck = list(full_deck())

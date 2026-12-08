@@ -25,7 +25,7 @@ class HumanAgent:
     """
 
     def __init__(self, input_fn=input, output_fn=print):
-        # Stores the input and output functions so tests can replace them.
+        """Stores the input and output functions so tests can replace them."""
         self.input_fn = input_fn
         self.output_fn = output_fn
 

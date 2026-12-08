@@ -21,15 +21,18 @@ from .state import (AcceptDeal, Action, AuctionEntry, Bid, ChooseTrump, DealResu
                     Trick, action_to_dict)
 
 
-# Raised when a player tries an action that is not legal right now.
 class IllegalAction(ValueError):
-    pass
+    """
+    Raised when a player tries an action that is not legal right now.
+    Nothing in the game changes when this is raised.
+    """
 
 
 def deal_identity(hands: Sequence[Sequence[Card]]) -> str:
-    # Computes a short ID for a deal by hashing all four hands. The same cards in
-    # the same seats always give the same ID.
-
+    """
+    Computes a short ID for a deal by hashing all four hands. The same cards in
+    the same seats always give the same ID.
+    """
     text = "|".join(" ".join(map(str, sorted_hand(hand))) for hand in hands)
     return hashlib.sha256(text.encode("ascii")).hexdigest()[:20]
 
@@ -230,8 +233,10 @@ class Game:
         return ()
 
     def observation_for(self, player: int) -> Observation:
-        # Builds what `player` is allowed to see: their own hand plus public information.
-        # This is the ONLY game information an agent ever receives.
+        """
+        Builds what `player` is allowed to see: their own hand plus public information.
+        This is the ONLY game information an agent ever receives.
+        """
 
         if type(player) is not int or player not in range(4):
             raise ValueError("player must be in 0..3")
@@ -401,11 +406,11 @@ class Game:
                     self.events.append({"kind": "match_won", "team": team, "scores": list(self.scores)})
 
     def is_deal_over(self) -> bool:
-        # Checks whether the current deal has been scored (whether or not the set ended).
+        """Checks whether the current deal has been scored (whether or not the set ended)."""
         return self.phase in (Phase.DEAL_OVER, Phase.MATCH_OVER)
 
     def start_next_deal(self):
-        # Passes the deal to the right and deals the next hand of an unfinished set.
+        """Passes the deal to the right and deals the next hand of an unfinished set."""
 
         if self.phase != Phase.DEAL_OVER:
             raise IllegalAction("only a scored, nonterminal match can advance to the next deal")
@@ -414,9 +419,11 @@ class Game:
         self._start_deal("next_deal")
 
     def assert_invariants(self):
-        # Checks that the game state is consistent: every card accounted for exactly
-        # once, hand sizes match, and every recorded trick winner is correct.
-        # Used heavily by the tests.
+        """
+        Checks that the game state is consistent: every card accounted for exactly
+        once, hand sizes match, and every recorded trick winner is correct.
+        Used heavily by the tests.
+        """
 
         # Every one of the 52 cards is either in a hand or on the table, exactly once.
         cards = [c for hand in self.hands for c in hand]

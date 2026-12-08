@@ -121,16 +121,18 @@ class SearchState:
 
     @property
     def terminal(self) -> bool:
-        # Checks whether all 13 tricks have been played.
+        """Checks whether all 13 tricks have been played."""
         return sum(self.team_tricks) == 13
 
     def legal_cards(self) -> tuple[Card, ...]:
-        # Returns the cards the current player may play (following suit if possible).
+        """Returns the cards the current player may play (following suit if possible)."""
         return legal_cards(self.hands[self.current_player], self.current_trick)
 
     def play(self, card: Card) -> "SearchState":
-        # Returns the position after the current player plays `card`. Same rules as
-        # the real engine (the tests check this), but without logging or scoring.
+        """
+        Returns the position after the current player plays `card`. Same rules as
+        the real engine (the tests check this), but without logging or scoring.
+        """
 
         if card not in self.legal_cards():
             raise ValueError("illegal search move")
@@ -154,16 +156,27 @@ class SearchState:
                            self.bid, tricks, trick)
 
 
-# How hard the solver may search: depth in card plays (None = to the end of the
-# deal), a node budget, and an optional wall-clock limit in seconds.
 @dataclass(frozen=True)
 class SearchLimits:
+    """
+    How hard the solver may search.
+
+    Attributes
+    ----------
+    depth : int or None
+        Card plays to look ahead; None searches to the end of the deal.
+    max_nodes : int
+        Most positions to visit before stopping.
+    time_seconds : float or None
+        Optional wall-clock limit (makes results non-reproducible).
+    """
+
     depth: int | None = 4
     max_nodes: int = 5000
     time_seconds: float | None = None
 
     def __post_init__(self):
-        # Checks that every limit is positive.
+        """Checks that every limit is positive."""
 
         if self.depth is not None and (type(self.depth) is not int or self.depth < 1):
             raise ValueError("search depth must be positive, or None for the full endgame")
@@ -175,10 +188,31 @@ class SearchLimits:
             raise ValueError("time budget must be positive and finite")
 
 
-# What a solve() call found: the best card, the value of every legal card, and
-# statistics. `exact` is True only if the search reached the end of the deal.
 @dataclass(frozen=True)
 class SearchResult:
+    """
+    What one AlphaBetaSolver.solve() call found.
+
+    Attributes
+    ----------
+    best_card : Card or None
+        The best card for the player to move (None if the deal is over).
+    value : float
+        The best card's value: root team's score change minus the other team's.
+    card_values : tuple of (Card, float)
+        The value of every legal card.
+    completed_depth : int
+        Deepest search (in card plays) that finished within the budget.
+    nodes : int
+        Positions visited.
+    cutoffs : int
+        Times alpha-beta skipped the rest of a position's moves.
+    exact : bool
+        True only if the search reached the end of the deal.
+    stopped_reason : str
+        Why it stopped: "solved", "depth", "nodes", "time" or "terminal".
+    """
+
     best_card: Card | None
     value: float
     card_values: tuple[tuple[Card, float], ...]
@@ -190,8 +224,10 @@ class SearchResult:
 
 
 def position_from_game(game) -> SearchState:
-    # Builds a SearchState from the REAL game, including hidden hands. For solver
-    # experiments and tests only; a live agent must never call this (it would cheat).
+    """
+    Builds a SearchState from the REAL game, including hidden hands. For solver
+    experiments and tests only; a live agent must never call this (it would cheat).
+    """
 
     if game.phase != Phase.PLAY:
         raise ValueError("the full-information solver needs an active card-play position")
@@ -202,9 +238,10 @@ def position_from_game(game) -> SearchState:
 
 
 def terminal_value(state: SearchState, root_team: int) -> float:
-    # Computes the score of a finished deal for `root_team`: its score change
-    # minus the other team's.
-
+    """
+    Computes the score of a finished deal for `root_team`: its score change
+    minus the other team's.
+    """
     changes = score_changes(state.bidder, state.bid, state.team_tricks)
     return float(changes[root_team] - changes[1 - root_team])
 
@@ -264,9 +301,8 @@ def cutoff_value(state: SearchState, root_team: int) -> float:
     return changes[root_team] - changes[1 - root_team]
 
 
-# Raised inside the search when the node or time budget runs out.
 class _BudgetReached(Exception):
-    pass
+    """Raised inside the search when the node or time budget runs out."""
 
 
 class AlphaBetaSolver:
@@ -474,8 +510,10 @@ class AlphaBetaSolver:
 # -----------------------------------------------------------------------------
 
 def known_voids(observation: Observation) -> tuple[frozenset, ...]:
-    # Finds the suits each seat is known to be out of: anyone who did not follow
-    # the led suit cannot hold that suit.
+    """
+    Finds the suits each seat is known to be out of: anyone who did not follow
+    the led suit cannot hold that suit.
+    """
 
     voids = [set() for _ in range(4)]
     tricks = [trick.plays for trick in observation.completed_tricks]
@@ -587,9 +625,11 @@ class UniformSampler:
             raise ValueError("no hidden deal is consistent with the observation")
 
     def _allocations(self, suit_index: int, capacities: tuple[int, ...]):
-        # Lists every way to split one suit's unseen cards among the three hidden
-        # seats, as (allocation, multiplicity). An allocation (a, b, c) of n cards
-        # can happen in choose(n, a) * choose(n - a, b) different ways.
+        """
+        Lists every way to split one suit's unseen cards among the three hidden
+        seats, as (allocation, multiplicity). An allocation (a, b, c) of n cards
+        can happen in choose(n, a) * choose(n - a, b) different ways.
+        """
 
         n = len(self.suit_cards[suit_index])
         limits = tuple(min(a, b) for a, b in zip(capacities, self.maxima[suit_index]))
@@ -603,8 +643,10 @@ class UniformSampler:
                     yield allocation, multiplicity
 
     def _count_completions(self, suit_index: int, capacities: tuple[int, ...]) -> int:
-        # Counts the deals that can still be completed, given the suits from
-        # `suit_index` onward and the free space left in each hidden hand.
+        """
+        Counts the deals that can still be completed, given the suits from
+        `suit_index` onward and the free space left in each hidden hand.
+        """
 
         # All suits placed: valid only if every hand is exactly full.
         if suit_index == len(SUITS):
@@ -773,7 +815,7 @@ class SampledSearchAgent(RuleAgent):
                  limits: SearchLimits = SearchLimits(depth=3, max_nodes=1000),
                  decision_seconds: float | None = None,
                  *, use_auction_weights: bool = False):
-        # Stores the search settings after checking them.
+        """Stores the search settings after checking them."""
 
         super().__init__()
 

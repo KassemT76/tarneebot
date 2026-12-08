@@ -92,13 +92,14 @@ The group chose this style so a TA can follow the code. Keep it consistent.
 ```
 
 **Function headers** depend on size:
-- Under 20 lines: a one-line `#` comment as the first line of the body, starting with a
-  verb ("Computes", "Returns", "Checks"). If the body after it is 3 lines or fewer, no
-  blank line; otherwise one blank line after the comment.
+- Under 20 lines: a short docstring (not a `#` comment, so it shows when hovering in
+  VS Code), starting with a verb ("Computes", "Returns", "Checks"). One sentence goes on
+  one line; longer text uses the multi-line layout below. If the code after it is 3 lines
+  or fewer, no blank line; otherwise one blank line after the docstring.
 
   ```python
   def team_of(player: int) -> int:
-      # Computes the team (0 or 1) that a seat belongs to.
+      """Computes the team (0 or 1) that a seat belongs to."""
       return player % 2
   ```
 
@@ -129,9 +130,10 @@ The group chose this style so a TA can follow the code. Keep it consistent.
       """
   ```
 
-**Classes.** Big classes (Game, AlphaBetaSolver, UniformSampler, the agents, GuiSession,
-TarneebApp) get a NumPy docstring with a summary and an `Attributes` section. Small
-record/dataclass types get a one-line `#` comment directly above the class.
+**Classes.** Every class, big or small, gets a docstring inside it that says what it is
+and what it holds, so hovering over it (e.g. `Card`, `Suit`, `Bid`) explains it: a summary,
+then `Attributes` listing every field (or `Members` for an enum like `Suit` or `Phase`).
+A class with no fields (e.g. `Pass`) gets a one-line docstring saying so. Use `"""`.
 
 **Inline comments.** In long functions, label each logical block with a numbered step:
 `# Step 1: make sure the contract and trick counts are possible.` Elsewhere, comment only
@@ -142,8 +144,8 @@ case above), between logical blocks, around `if/else` blocks, and before `return
 Blank lines are truly empty (no trailing spaces). Variable names and line lengths are
 left as they are; no auto-formatter is used.
 
-**Tests.** Each test file has the banner; each test class gets a `#` comment above it and
-each test method a one-line `# Checks ...` comment.
+**Tests.** Each test file has the banner; each test class and test method gets a docstring
+(`"""Checks ..."""` for tests). `python -m unittest -v` prints the first line of each.
 
 **Checking a comments-only change.** Comments and docstrings must not change behaviour.
 Compare each file's AST to the previous commit with docstrings removed; it must be

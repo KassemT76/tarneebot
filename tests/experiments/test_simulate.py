@@ -25,19 +25,21 @@ from tarneebot.game.state import AcceptDeal, Pass, Phase, RequestRedeal
 from tests.helpers import hands_with
 
 
-# A test agent that asks for a redeal whenever allowed; otherwise takes the first legal action.
 class AlwaysRedeal:
+    """A test agent that asks for a redeal whenever allowed; otherwise takes the first legal action."""
+
     def choose_action(self, observation):
-        # Returns RequestRedeal if offered, else the first legal action.
+        """Returns RequestRedeal if offered, else the first legal action."""
         if RequestRedeal() in observation.legal_actions:
             return RequestRedeal()
         return observation.legal_actions[0]
 
 
-# Tests for play_deal, run_simulation, start_contract, replay_game and the CLI.
 class RunnerTests(unittest.TestCase):
+    """Tests for play_deal, run_simulation, start_contract, replay_game and the CLI."""
+
     def test_seeded_configuration_reproduces_every_event(self):
-        # Checks the same seeds and agents produce exactly the same events.
+        """Checks the same seeds and agents produce exactly the same events."""
 
         for names in (("random",) * 4, ("rule",) * 4, ("random", "rule", "random", "rule")):
             record = run_simulation(names, seed=42, agent_seed=7, deals=3)
@@ -45,7 +47,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(record["status"], "complete")
 
     def test_complete_matches_to_forty_one(self):
-        # Checks matches run until a team reaches 41.
+        """Checks matches run until a team reaches 41."""
 
         configurations = [(("random",) * 4, 7), (("rule",) * 4, 42),
                           (("random", "rule", "random", "rule"), 42)]
@@ -58,7 +60,7 @@ class RunnerTests(unittest.TestCase):
             self.assertGreater(len(game["results"]), 1)
 
     def test_random_bidding_can_leave_a_match_unfinished(self):
-        # Checks a match that hits the deal limit is reported as stopped, not finished.
+        """Checks a match that hits the deal limit is reported as stopped, not finished."""
 
         record = run_simulation(("random",) * 4, seed=42, agent_seed=7, match=True, max_deals=20)
         self.assertEqual(record["status"], "stopped")
@@ -66,7 +68,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(record["games"][0]["results"]), 20)
 
     def test_replay_independent_deals_and_matches(self):
-        # Checks both independent deals and full matches replay exactly.
+        """Checks both independent deals and full matches replay exactly."""
 
         for match in (False, True):
             record = run_simulation(("random",) * 4, seed=23, agent_seed=8, deals=3, match=match)
@@ -75,7 +77,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(list(game.scores), saved["scores"])
 
     def test_replay_detects_tampering(self):
-        # Checks replay fails if a logged score has been edited.
+        """Checks replay fails if a logged score has been edited."""
 
         record = run_simulation(seed=42)["games"][0]
         record = deepcopy(record)
@@ -84,7 +86,7 @@ class RunnerTests(unittest.TestCase):
             replay_game(record)
 
     def test_controlled_contract_rejects_invalid_arguments_atomically(self):
-        # Checks start_contract rejects illegal contracts without changing the game.
+        """Checks start_contract rejects illegal contracts without changing the game."""
 
         game = Game(42)
         before = pickle.dumps(game)
@@ -95,12 +97,12 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(before, pickle.dumps(game))
 
     def test_replay_rejects_missing_deal(self):
-        # Checks a log with no deal is rejected.
+        """Checks a log with no deal is rejected."""
         with self.assertRaises(ValueError):
             replay_game({"events": []})
 
     def test_redeal_limit_stops_instead_of_changing_rules(self):
-        # Checks endless redeals stop the run instead of bending the rules.
+        """Checks endless redeals stop the run instead of bending the rules."""
 
         # Only a no-J/Q/K/A redeal request can restart a deal now.
         no_honours = tuple(Card.parse(c) for c in "2C 3C 4C 5C 6C 7C 8C 9C 10C 2D 3D 4D 5D".split())
@@ -112,7 +114,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(game.events[-1]["reason"], "requested_redeal")
 
     def test_match_limit_reports_partial_results(self):
-        # Checks a match stopped by the deal limit keeps the deals already played.
+        """Checks a match stopped by the deal limit keeps the deals already played."""
 
         record = run_simulation(seed=42, match=True, max_deals=1)
         self.assertEqual(record["status"], "stopped")
@@ -121,7 +123,7 @@ class RunnerTests(unittest.TestCase):
         self.assertIsNone(record["games"][0]["winner"])
 
     def test_environment_and_agent_randomness_are_separate(self):
-        # Checks changing the agent seed does not change the cards dealt.
+        """Checks changing the agent seed does not change the cards dealt."""
 
         a = run_simulation(("random",) * 4, seed=12, agent_seed=1)
         b = run_simulation(("random",) * 4, seed=12, agent_seed=2)
@@ -129,7 +131,7 @@ class RunnerTests(unittest.TestCase):
         self.assertNotEqual(a["games"][0]["events"], b["games"][0]["events"])
 
     def test_cli_simulate_log_and_replay(self):
-        # Checks the simulate command writes a log that the replay command accepts.
+        """Checks the simulate command writes a log that the replay command accepts."""
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "game.json"
@@ -142,12 +144,12 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("hands", saved["games"][0]["events"][0])
 
     def test_cli_rejects_invalid_time_budget(self):
-        # Checks the CLI rejects a time budget that is not a real number (nan).
+        """Checks the CLI rejects a time budget that is not a real number (nan)."""
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["simulate", "--seconds", "nan"]), 2)
 
     def test_cli_solve_reports_exact_endgame(self):
-        # Checks the solve command reports an exact result for a small endgame.
+        """Checks the solve command reports an exact result for a small endgame."""
 
         output = io.StringIO()
         with redirect_stdout(output):

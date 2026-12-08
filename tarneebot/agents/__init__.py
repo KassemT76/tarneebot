@@ -29,9 +29,17 @@ from .sampled_agent import SampledSearchAgent, SearchLimits
 AGENT_NAMES = ("random", "rule", "human", "sampled")
 
 
-# The interface every player follows: given an Observation, return one legal Action.
 class Agent(Protocol):
-    def choose_action(self, observation: Observation) -> Action: ...
+    """
+    The interface every player follows.
+
+    Any object with a choose_action(observation) method that returns one of
+    observation.legal_actions can sit at the table.
+    """
+
+    def choose_action(self, observation: Observation) -> Action:
+        """Returns one of observation.legal_actions."""
+        ...
 
 
 def make_agents(names: tuple[str, ...], agent_seed: int,

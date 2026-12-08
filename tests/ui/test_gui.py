@@ -22,13 +22,13 @@ from tarneebot.game.state import AcceptDeal, Bid, Pass, Phase
 
 
 def seed_where_seat_0_deals():
-    # Finds a seed whose random first dealer is seat 0, so seat 1 bids first.
+    """Finds a seed whose random first dealer is seat 0, so seat 1 bids first."""
     return next(s for s in range(1000) if GuiSession(Settings(seed=s)).game.dealer == 0
                 and GuiSession(Settings(seed=s)).game.phase == Phase.AUCTION)
 
 
 def finish_session(session):
-    # Plays out the session's current deal, using RuleAgent for the human's seat too.
+    """Plays out the session's current deal, using RuleAgent for the human's seat too."""
 
     human = RuleAgent()
     steps = 0
@@ -44,10 +44,11 @@ def finish_session(session):
         assert steps < 5000
 
 
-# Tests for GuiSession and Settings (no Tkinter needed).
 class GuiSessionTests(unittest.TestCase):
+    """Tests for GuiSession and Settings (no Tkinter needed)."""
+
     def test_any_seat_can_be_human(self):
-        # Checks the human can sit in any seat.
+        """Checks the human can sit in any seat."""
 
         for seat in range(4):
             session = GuiSession(Settings(human_seat=seat))
@@ -57,7 +58,7 @@ class GuiSessionTests(unittest.TestCase):
             self.assertEqual(len(session.game.completed_tricks), 13)
 
     def test_ai_gets_only_its_own_observation(self):
-        # Checks an AI turn hands over only that AI's own Observation.
+        """Checks an AI turn hands over only that AI's own Observation."""
 
         session = GuiSession(Settings(seed=seed_where_seat_0_deals()))
         player, agent, observation = session.ai_turn()
@@ -69,7 +70,7 @@ class GuiSessionTests(unittest.TestCase):
         session.apply_ai(player, agent.choose_action(observation))
 
     def test_ai_cannot_act_as_human(self):
-        # Checks an AI action for the human's seat is refused.
+        """Checks an AI action for the human's seat is refused."""
 
         session = GuiSession(Settings(human_seat=1))
         before = pickle.dumps(session.game)
@@ -78,13 +79,13 @@ class GuiSessionTests(unittest.TestCase):
         self.assertEqual(before, pickle.dumps(session.game))
 
     def test_wrong_human_turn_is_rejected(self):
-        # Checks the human cannot act out of turn.
+        """Checks the human cannot act out of turn."""
         session = GuiSession()
         with self.assertRaises(IllegalAction):
             session.apply_human(AcceptDeal())
 
     def test_public_history_hides_dealt_hands(self):
-        # Checks the history panel never shows the dealt hands.
+        """Checks the history panel never shows the dealt hands."""
 
         session = GuiSession()
         self.assertEqual(len(session.history_lines()), 1)
@@ -92,7 +93,7 @@ class GuiSessionTests(unittest.TestCase):
         self.assertNotIn("hands", " ".join(session.history_lines()))
 
     def test_gui_saves_replayable_partial_and_complete_deals(self):
-        # Checks saved replays, mid-deal or finished, replay exactly.
+        """Checks saved replays, mid-deal or finished, replay exactly."""
 
         session = GuiSession()
         partial = session.replay_record()
@@ -103,7 +104,7 @@ class GuiSessionTests(unittest.TestCase):
         self.assertEqual(tuple(game.scores), tuple(session.game.scores))
 
     def test_gui_can_finish_a_match_and_advance_deals(self):
-        # Checks a match can be played through deal after deal to the end.
+        """Checks a match can be played through deal after deal to the end."""
 
         session = GuiSession()
         for _ in range(100):
@@ -116,7 +117,7 @@ class GuiSessionTests(unittest.TestCase):
         replay_game(session.replay_record()["games"][0])
 
     def test_new_sessions_get_fresh_cards_but_seeds_replay(self):
-        # Checks new matches deal fresh cards, while a fixed seed repeats.
+        """Checks new matches deal fresh cards, while a fixed seed repeats."""
 
         deals = {GuiSession().game.deal_id for _ in range(5)}
         self.assertEqual(len(deals), 5)
@@ -127,7 +128,7 @@ class GuiSessionTests(unittest.TestCase):
         self.assertEqual(fresh.replay_record()["config"]["seed"], fresh.seed)
 
     def test_forced_keep_hand_is_skipped(self):
-        # Checks hands that can only be kept are kept automatically.
+        """Checks hands that can only be kept are kept automatically."""
 
         # Only a hand with no J/Q/K/A has a real keep-or-redeal choice.
         for seed in range(30):
@@ -138,7 +139,7 @@ class GuiSessionTests(unittest.TestCase):
                 self.assertEqual(game.phase, Phase.AUCTION)
 
     def test_screenshot_state_offers_only_higher_bids(self):
-        # Checks the reported screenshot position offers only bids above the high bid.
+        """Checks the reported screenshot position offers only bids above the high bid."""
 
         # The docs/feedback/gui-reported-unplayable.png situation: Pass, Pass, then 8.
         session = GuiSession(Settings(seed=seed_where_seat_0_deals()))
@@ -149,7 +150,7 @@ class GuiSessionTests(unittest.TestCase):
         self.assertEqual(actions, (Pass(),) + tuple(Bid(n) for n in range(9, 14)))
 
     def test_first_dealer_is_random_but_seed_reproducible(self):
-        # Checks the first dealer varies between seeds but repeats for the same seed.
+        """Checks the first dealer varies between seeds but repeats for the same seed."""
 
         dealers = {GuiSession(Settings(seed=s)).game.dealer for s in range(40)}
         self.assertEqual(dealers, {0, 1, 2, 3})
@@ -164,7 +165,7 @@ class GuiSessionTests(unittest.TestCase):
                 self.assertEqual(game.current_player, (game.dealer + 1) % 4)
 
     def test_sets_are_counted_and_next_set_starts_fresh(self):
-        # Checks sets won are counted and Next set starts at 0-0.
+        """Checks sets won are counted and Next set starts at 0-0."""
 
         session = GuiSession(Settings(seed=3))
         with self.assertRaises(IllegalAction):
@@ -190,16 +191,17 @@ class GuiSessionTests(unittest.TestCase):
             replay_game(game)
 
     def test_settings_validate_before_start(self):
-        # Checks bad settings are rejected before a match starts.
+        """Checks bad settings are rejected before a match starts."""
         for kwargs in ({"human_seat": 4}, {"human_seat": True}, {"ai": "bad"}, {"seed": "42"}):
             with self.assertRaises(ValueError):
                 Settings(**kwargs)
 
 
-# Tests for the real TarneebApp window (skipped without Tkinter or a display).
 class GuiWidgetTests(unittest.TestCase):
+    """Tests for the real TarneebApp window (skipped without Tkinter or a display)."""
+
     def setUp(self):
-        # Opens a hidden window with the AI timer off, or skips if that is impossible.
+        """Opens a hidden window with the AI timer off, or skips if that is impossible."""
 
         try:
             import tkinter as tk
@@ -216,15 +218,15 @@ class GuiWidgetTests(unittest.TestCase):
         self.app = TarneebApp(self.root, Settings(human_seat=1), auto_start=False)
 
     def tearDown(self):
-        # Closes the window after each test.
+        """Closes the window after each test."""
         if hasattr(self, "app"):
             self.app.close()
 
     def test_keep_button_applies_a_real_engine_action(self):
-        # Checks clicking Keep hand applies a real action to the engine.
+        """Checks clicking Keep hand applies a real action to the engine."""
 
-        # Keep/Redeal is only offered to a hand with no J/Q/K/A; find such a seed.
         def human_must_decide(seed):
+            """Keep/Redeal is only offered to a hand with no J/Q/K/A; find such a seed."""
             game = GuiSession(Settings(seed=seed, human_seat=1)).game
             return game.phase == Phase.REDEAL and game.current_player == 1
         seed = next(s for s in range(100000)
@@ -239,7 +241,7 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertNotEqual(self.app.session.game.phase, Phase.REDEAL)
 
     def test_new_match_button_deals_fresh_cards_each_click(self):
-        # Checks each New match click deals fresh cards.
+        """Checks each New match click deals fresh cards."""
 
         button = next(w for w in self.app.root.winfo_children()[1].winfo_children()[1].winfo_children()
                       if isinstance(w, ttk.Button) and "New match" in w.cget("text"))
@@ -256,13 +258,13 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertEqual(len(generations), 5)
 
     def table_text(self):
-        # Returns all the text currently drawn on the table canvas.
+        """Returns all the text currently drawn on the table canvas."""
         canvas = self.app.canvas
         return " ".join(canvas.itemcget(i, "text") for i in canvas.find_all()
                         if canvas.type(i) == "text")
 
     def test_forced_last_bidder_gets_no_pass_button(self):
-        # Checks the forced last bidder is not offered a Pass button.
+        """Checks the forced last bidder is not offered a Pass button."""
 
         self.app.new_match(Settings(seed=seed_where_seat_0_deals(), human_seat=0))
         game = self.app.session.game
@@ -275,7 +277,7 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertIn("must take the bid", self.app.status_label.cget("text"))
 
     def test_table_says_bidding_during_the_auction(self):
-        # Checks the table shows BIDDING during the auction.
+        """Checks the table shows BIDDING during the auction."""
 
         self.app.new_match(Settings(seed=seed_where_seat_0_deals(), human_seat=0))
         game = self.app.session.game
@@ -289,7 +291,7 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertNotIn("TRICK 1 OF 13", text)
 
     def test_only_legal_cards_have_click_bindings(self):
-        # Checks only legal cards in the hand respond to clicks.
+        """Checks only legal cards in the hand respond to clicks."""
 
         game = self.app.session.game
         start_contract(game, bidder=0, bid=8, trump=Suit.SPADES)
@@ -304,7 +306,7 @@ class GuiWidgetTests(unittest.TestCase):
             self.assertEqual(bool(bound), legal)
 
     def test_restart_ignores_an_old_worker_result(self):
-        # Checks an AI answer from a replaced match is ignored.
+        """Checks an AI answer from a replaced match is ignored."""
 
         old_generation = self.app.generation
         self.app.new_match(Settings(human_seat=1))
@@ -315,12 +317,17 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertFalse(self.app.inflight)
 
     def test_real_event_loop_and_ai_workers_complete_a_deal(self):
-        # Checks the real timer and AI threads can play a whole deal.
+        """Checks the real timer and AI threads can play a whole deal."""
 
         human = RuleAgent()
         finished = []
 
         def play_human_turn():
+            """
+            Plays the human's turns with RuleAgent through the real event loop, and
+            stops the loop once the deal is over.
+            """
+
             if self.app.session.game.is_deal_over():
                 finished.append(True)
                 self.root.quit()

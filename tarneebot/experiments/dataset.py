@@ -37,9 +37,11 @@ FIELDNAMES = AUDIT_COLUMNS + ["proposed_trump"] + FEATURE_COLUMNS + ["team_trick
 
 
 def hand_features(hand: tuple[Card, ...], trump: Suit) -> dict[str, int]:
-    # Computes the model's input numbers for one hand and proposed trump suit:
-    # honour counts, high-card points (A=4, K=3, Q=2, J=1), suit lengths, voids,
-    # singletons, and trump length, points and unbroken run down from the ace.
+    """
+    Computes the model's input numbers for one hand and proposed trump suit:
+    honour counts, high-card points (A=4, K=3, Q=2, J=1), suit lengths, voids,
+    singletons, and trump length, points and unbroken run down from the ace.
+    """
 
     counts = [sum(c.suit == suit for c in hand) for suit in SUITS]
     trump_ranks = {c.rank for c in hand if c.suit == trump}

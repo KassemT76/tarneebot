@@ -24,7 +24,7 @@ from ..game.engine import Game
 
 
 def positive_int(text: str) -> int:
-    # Parses a command-line value that must be 1 or more.
+    """Parses a command-line value that must be 1 or more."""
 
     value = int(text)
     if value < 1:
@@ -34,7 +34,7 @@ def positive_int(text: str) -> int:
 
 
 def nonnegative_int(text: str) -> int:
-    # Parses a command-line value that must be 0 or more.
+    """Parses a command-line value that must be 0 or more."""
 
     value = int(text)
     if value < 0:
@@ -44,7 +44,8 @@ def nonnegative_int(text: str) -> int:
 
 
 def add_search_arguments(parser):
-    # Adds the options that control SampledSearchAgent (samples, depth, nodes, seconds).
+    """Adds the options that control SampledSearchAgent (samples, depth, nodes, seconds)."""
+
     parser.add_argument("--samples", type=positive_int, default=10)
     parser.add_argument("--depth", type=positive_int, default=3, help="search depth in card plays")
     parser.add_argument("--nodes", type=positive_int, default=1000, help="node budget per sample, including iterative deepening")

@@ -19,18 +19,33 @@ from ..game.engine import Game, IllegalAction
 from ..game.state import AcceptDeal, Action, Observation, Phase, action_from_dict, action_label
 
 
-# The setup for a desktop match: seeds, the human's seat, and the AI type.
-# A seed of None means "pick a fresh one", so every New match deals new cards.
-# Pass an explicit seed to replay a match exactly (for experiments and bug reports).
 @dataclass(frozen=True)
 class Settings:
+    """
+    The setup for a desktop match.
+
+    A seed of None means "pick a fresh one", so every New match deals new cards.
+    Pass an explicit seed to replay a match exactly (for experiments and bug reports).
+
+    Attributes
+    ----------
+    seed : int or None
+        Seed for the cards.
+    agent_seed : int or None
+        Seed for the AI players.
+    human_seat : int
+        The seat (0 to 3) the person plays.
+    ai : str
+        AI type for the other three seats: "rule", "random" or "sampled".
+    """
+
     seed: int | None = None
     agent_seed: int | None = None
     human_seat: int = 0
     ai: str = "rule"
 
     def __post_init__(self):
-        # Checks the settings, with messages meant for the person filling in the form.
+        """Checks the settings, with messages meant for the person filling in the form."""
 
         if any(s is not None and type(s) is not int for s in (self.seed, self.agent_seed)):
             raise ValueError("Seeds must be whole numbers.")
@@ -98,22 +113,24 @@ class GuiSession:
         self._skip_forced_keeps()
 
     def seat_name(self, seat: int) -> str:
-        # Returns a seat's name relative to the human: You, Right, Partner or Left.
-        # Play is counter-clockwise, so the next seat in turn order (seat + 1) is on your right.
+        """
+        Returns a seat's name relative to the human: You, Right, Partner or Left.
+        Play is counter-clockwise, so the next seat in turn order (seat + 1) is on your right.
+        """
         return ("You", "Right", "Partner", "Left")[(seat - self.settings.human_seat) % 4]
 
     @property
     def set_number(self) -> int:
-        # The number of the set being played, starting at 1.
+        """The number of the set being played, starting at 1."""
         return len(self.finished_sets) + 1
 
     def sets_won(self) -> tuple[int, int]:
-        # Counts sets won by team 0 and team 1, including the current set if it just ended.
+        """Counts sets won by team 0 and team 1, including the current set if it just ended."""
         games = self.finished_sets + ([self.game] if self.game.match_winner is not None else [])
         return tuple(sum(g.match_winner == team for g in games) for team in range(2))
 
     def next_set(self):
-        # Starts a new set at 0-0. The deal keeps passing counter-clockwise.
+        """Starts a new set at 0-0. The deal keeps passing counter-clockwise."""
 
         if self.game.match_winner is None:
             raise IllegalAction("the current set is not finished")
@@ -125,8 +142,10 @@ class GuiSession:
         self._skip_forced_keeps()
 
     def _skip_forced_keeps(self):
-        # "Keep hand" is only a real choice for a hand with no J/Q/K/A. When it is the
-        # sole legal action, apply it automatically instead of making anyone click it.
+        """
+        "Keep hand" is only a real choice for a hand with no J/Q/K/A. When it is the
+        sole legal action, apply it automatically instead of making anyone click it.
+        """
 
         game = self.game
         while (game.phase == Phase.REDEAL
@@ -134,12 +153,14 @@ class GuiSession:
             game.apply_action(game.current_player, AcceptDeal())
 
     def observation(self) -> Observation:
-        # Returns what the human is allowed to see; the window draws only this.
+        """Returns what the human is allowed to see; the window draws only this."""
         return self.game.observation_for(self.settings.human_seat)
 
     def ai_turn(self):
-        # Returns (seat, agent, observation) when it is an AI's turn, else None.
-        # Captured on the GUI thread so the worker only gets detached data.
+        """
+        Returns (seat, agent, observation) when it is an AI's turn, else None.
+        Captured on the GUI thread so the worker only gets detached data.
+        """
 
         player = self.game.current_player
         if player is None or player == self.settings.human_seat:
@@ -148,12 +169,12 @@ class GuiSession:
         return player, self.agents[player], self.game.observation_for(player)
 
     def apply_human(self, action: Action):
-        # Applies the human's action, then skips any forced "keep hand" turns.
+        """Applies the human's action, then skips any forced "keep hand" turns."""
         self.game.apply_action(self.settings.human_seat, action)
         self._skip_forced_keeps()
 
     def apply_ai(self, player: int, action: Action):
-        # Applies an AI's action, refusing any attempt to act for the human's seat.
+        """Applies an AI's action, refusing any attempt to act for the human's seat."""
 
         if player == self.settings.human_seat:
             raise IllegalAction("The AI cannot control the human seat.")
@@ -162,13 +183,13 @@ class GuiSession:
         self._skip_forced_keeps()
 
     def next_deal(self):
-        # Starts the next deal of the current set.
+        """Starts the next deal of the current set."""
         self.game.start_next_deal()
         self._deal_start = self.game.deal_number
         self._skip_forced_keeps()
 
     def limit_message(self) -> str | None:
-        # Returns a message if a safety limit was hit (endless redeals or deals), else None.
+        """Returns a message if a safety limit was hit (endless redeals or deals), else None."""
 
         if self.game.deal_number - self._deal_start > 100:
             return "Too many redeals. Start a new match or change the AI."
@@ -179,7 +200,7 @@ class GuiSession:
         return None
 
     def replay_record(self) -> dict:
-        # Builds a replay log of the whole session, in the same format as the CLI's --log.
+        """Builds a replay log of the whole session, in the same format as the CLI's --log."""
 
         complete = self.game.phase == Phase.MATCH_OVER
 

@@ -16,7 +16,7 @@ from tarneebot.game.state import AcceptDeal, Phase
 
 
 def hands_with(hand, seat=1):
-    # Builds four hands where `seat` holds exactly `hand`; the other cards fill the other seats in order.
+    """Builds four hands where `seat` holds exactly `hand`; the other cards fill the other seats in order."""
 
     rest = [c for c in full_deck() if c not in hand]
     hands = []
@@ -30,15 +30,17 @@ def hands_with(hand, seat=1):
 
 
 def accept_all(game):
-    # Has all four players keep their hands, so the game moves on to the auction.
+    """Has all four players keep their hands, so the game moves on to the auction."""
     for _ in range(4):
         game.apply_action(game.current_player, AcceptDeal())
     assert game.phase == Phase.AUCTION
 
 
 def finish(game, agents=None):
-    # Plays the current deal to the end with `agents` (RuleAgents by default),
-    # checking the game's invariants after every move.
+    """
+    Plays the current deal to the end with `agents` (RuleAgents by default),
+    checking the game's invariants after every move.
+    """
 
     agents = agents or (RuleAgent(),) * 4
     actions = 0
@@ -51,8 +53,10 @@ def finish(game, agents=None):
 
 
 def late_game(seed, tricks=11, partial=0):
-    # Builds a seeded game played randomly up to `tricks` finished tricks plus
-    # `partial` cards of the next one; a small endgame for solver and sampler tests.
+    """
+    Builds a seeded game played randomly up to `tricks` finished tricks plus
+    `partial` cards of the next one; a small endgame for solver and sampler tests.
+    """
 
     game = Game(seed)
     bid = 7 + seed % 7

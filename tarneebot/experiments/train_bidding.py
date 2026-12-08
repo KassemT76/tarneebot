@@ -72,8 +72,10 @@ def load_dataset(csv_path):
 
 
 def predict_ridge(train_x, train_y, test_x, alpha):
-    # Fits ridge regression (linear regression with a penalty on large weights)
-    # on the training rows and predicts tricks for the test rows, clipped to 0..13.
+    """
+    Fits ridge regression (linear regression with a penalty on large weights)
+    on the training rows and predicts tricks for the test rows, clipped to 0..13.
+    """
 
     # Step 1: standardize each feature using the training rows only.
     mean = train_x.mean(axis=0)
@@ -95,8 +97,7 @@ def predict_ridge(train_x, train_y, test_x, alpha):
 
 
 def report(name, targets, predictions):
-    # Prints the mean absolute error and how often a prediction is within one trick.
-
+    """Prints the mean absolute error and how often a prediction is within one trick."""
     errors = np.abs(targets - predictions)
     print(f"{name:<18} MAE: {errors.mean():.3f} tricks")
     print(f"{'':18} Within one trick: {(errors <= 1).mean():.1%}")
