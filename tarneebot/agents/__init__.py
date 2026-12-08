@@ -1,10 +1,20 @@
-"""Players. Each agent's only game input is an immutable Observation, never the Game.
-
-  random_agent.py   RandomAgent: uniform over legal actions
-  rule_agent.py     RuleAgent: hand-written trick estimate and cheap card play
-  human_agent.py    HumanAgent: a person in the terminal
-  sampled_agent.py  SampledSearchAgent: sampled deals + alpha-beta search for card play
-"""
+# =============================================================================
+#  agents/__init__.py  |  The players
+# -----------------------------------------------------------------------------
+#  What lives here: the Agent interface every player follows, and
+#                   make_agents(), which builds the four players for a game.
+#  Who uses it:     experiments/ (simulations, dataset) and ui/ (CLI, GUI).
+#  Why separate:    one place that knows every agent by name.
+#
+#  Files:  random_agent.py   RandomAgent: any legal action, at random
+#          rule_agent.py     RuleAgent: trick-estimate bidding, cheap card play
+#          human_agent.py    HumanAgent: a person in the terminal
+#          sampled_agent.py  SampledSearchAgent: guesses hidden hands and
+#                            searches ahead to choose cards
+#
+#  Every agent's only game input is an immutable Observation, never the Game,
+#  so no agent can see other players' cards.
+# =============================================================================
 
 import random
 from typing import Protocol
@@ -15,9 +25,11 @@ from .random_agent import RandomAgent
 from .rule_agent import HeuristicWeights, RuleAgent
 from .sampled_agent import SampledSearchAgent, SearchLimits
 
+# The names accepted by make_agents(), the CLI's --agents and the GUI's --ai.
 AGENT_NAMES = ("random", "rule", "human", "sampled")
 
 
+# The interface every player follows: given an Observation, return one legal Action.
 class Agent(Protocol):
     def choose_action(self, observation: Observation) -> Action: ...
 
@@ -25,14 +37,46 @@ class Agent(Protocol):
 def make_agents(names: tuple[str, ...], agent_seed: int,
                 samples: int = 10, limits: SearchLimits = SearchLimits(depth=3, max_nodes=1000),
                 decision_seconds: float | None = None) -> tuple[Agent, ...]:
-    """Build one controller per seat. Each gets its own seed drawn from agent_seed,
-    so the same agent_seed always gives the same players."""
+    """
+    Builds one player per seat from their names.
+
+    Parameters
+    ----------
+    names : tuple of str
+        Four names from AGENT_NAMES, one per seat (seat 0 first).
+    agent_seed : int
+        Master seed. Each agent gets its own seed drawn from it, so the same
+        agent_seed always gives players that make the same choices.
+    samples : int
+        Deals each SampledSearchAgent guesses per card decision.
+    limits : SearchLimits
+        Depth and node budget for each SampledSearchAgent search.
+    decision_seconds : float or None
+        Optional time limit per SampledSearchAgent decision. Makes runs
+        non-reproducible, so leave it as None for experiments.
+
+    Returns
+    -------
+    tuple of Agent
+        Four agents, indexed by seat.
+
+    Raises
+    ------
+    ValueError
+        If there are not four names, or a name is unknown.
+    """
+
     if len(names) != 4:
         raise ValueError("provide one controller per seat")
+
     rng = random.Random(agent_seed)
     agents = []
+
     for name in names:
+        # Draw a seed for every seat, even agents that do not use one, so a
+        # seat's seed does not depend on which agents sit in the other seats.
         seed = rng.randrange(2**63)
+
         if name == "random":
             agent = RandomAgent(seed)
         elif name == "rule":
@@ -43,7 +87,9 @@ def make_agents(names: tuple[str, ...], agent_seed: int,
             agent = SampledSearchAgent(seed, samples, limits, decision_seconds)
         else:
             raise ValueError(f"unknown agent: {name}")
+
         agents.append(agent)
+
     return tuple(agents)
 
 
