@@ -196,6 +196,18 @@ class GuiSessionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Settings(**kwargs)
 
+    def test_every_computer_agent_can_fill_the_table(self):
+        """Checks each name in AI_NAMES is accepted and can play a deal, and "human" is refused as AI."""
+
+        from tarneebot.agents import AI_NAMES
+        with self.assertRaises(ValueError):
+            Settings(ai="human")
+        for name in AI_NAMES:
+            session = GuiSession(Settings(seed=4, ai=name))
+            self.assertEqual(session.names[1], name)
+            finish_session(session)
+            self.assertEqual(len(session.game.completed_tricks), 13)
+
 
 class GuiWidgetTests(unittest.TestCase):
     """Tests for the real TarneebApp window (skipped without Tkinter or a display)."""
