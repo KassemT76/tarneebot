@@ -12,7 +12,7 @@
 from dataclasses import dataclass
 import random
 
-from ..agents import make_agents
+from ..agents import AI_NAMES, make_agents
 from ..agents.sampled_agent import SearchLimits
 from ..experiments.logs import game_record
 from ..game.engine import Game, IllegalAction
@@ -53,8 +53,8 @@ class Settings:
         if type(self.human_seat) is not int or self.human_seat not in range(4):
             raise ValueError("Your seat must be 0, 1, 2, or 3.")
 
-        if self.ai not in ("rule", "random", "sampled"):
-            raise ValueError("Choose rule, random, or sampled AI.")
+        if self.ai not in AI_NAMES:
+            raise ValueError("Choose a supported computer agent.")
 
 
 class GuiSession:

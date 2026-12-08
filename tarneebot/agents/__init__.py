@@ -22,12 +22,15 @@ from typing import Protocol
 from ..game.state import Action, Observation
 from .human_agent import HumanAgent
 from .random_agent import RandomAgent
+from .ridge_agent import RidgeAgent
 from .rule_agent import HeuristicWeights, RuleAgent
 from .sampled_agent import SampledSearchAgent, SearchLimits
 
-AGENT_NAMES = ("random", "rule", "human", "sampled")
+AGENT_NAMES = ("random", "rule", "human", "sampled", "ridge", "weighted")
 """The agent names accepted by make_agents(), the CLI's --agents and the GUI's --ai."""
 
+AI_NAMES = tuple(name for name in AGENT_NAMES if name != "human")
+"""Computer-controlled players available in the desktop game."""
 
 class Agent(Protocol):
     """
@@ -91,8 +94,16 @@ def make_agents(names: tuple[str, ...], agent_seed: int,
             agent = RuleAgent()
         elif name == "human":
             agent = HumanAgent()
-        elif name == "sampled":
-            agent = SampledSearchAgent(seed, samples, limits, decision_seconds)
+        elif name == "ridge":
+            agent = RidgeAgent()
+        elif name in ("sampled", "weighted"):
+            agent = SampledSearchAgent(
+                seed,
+                samples,
+                limits,
+                decision_seconds,
+                use_auction_weights=name == "weighted",
+            )
         else:
             raise ValueError(f"unknown agent: {name}")
 

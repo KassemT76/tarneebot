@@ -14,7 +14,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from ..agents import make_agents
+from ..agents import AGENT_NAMES, AI_NAMES, make_agents
 from ..agents.sampled_agent import AlphaBetaSolver, SearchLimits, position_from_game
 from ..experiments.dataset import generate_dataset
 from ..experiments.logs import replay_game, write_json
@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:
     for name, help_text in (("simulate", "play headless deals or a complete match"),
                             ("play", "play a match through the human CLI")):
         command = commands.add_parser(name, help=help_text)
-        command.add_argument("--agents", nargs=4, choices=("random", "rule", "sampled", "human"),
+        command.add_argument("--agents", nargs=4, choices=AGENT_NAMES,
                              default=("human", "rule", "rule", "rule") if name == "play" else ("rule",) * 4,
                              metavar="AGENT")
         command.add_argument("--seed", type=int, default=0)
@@ -88,7 +88,7 @@ def parser() -> argparse.ArgumentParser:
     gui.add_argument("--seed", type=int, default=None, help="replay a specific match")
     gui.add_argument("--agent-seed", type=int, default=None)
     gui.add_argument("--human-seat", type=int, choices=range(4), default=0)
-    gui.add_argument("--ai", choices=("rule", "random", "sampled"), default="rule")
+    gui.add_argument("--ai", choices=AI_NAMES, default="rule")
 
     # dataset: generate the bidding CSV.
     dataset = commands.add_parser("dataset", help="generate a labeled bidding CSV and metadata")
