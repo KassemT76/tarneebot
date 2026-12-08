@@ -3,8 +3,8 @@
 # -----------------------------------------------------------------------------
 #  What lives here: SampledSearchAgent and everything it needs to think:
 #                   a full-information alpha-beta solver, a sampler that
-#                   guesses the hidden hands, and (unfinished) auction weighting.
-#  Who uses it:     make_agents() ("sampled"); the CLI's `solve` command and
+#                   guesses the hidden hands, and optional auction weighting.
+#  Who uses it:     make_agents() ("sampled" and "weighted"); the CLI's `solve` command and
 #                   the tests also use the solver directly.
 #  Why separate:    the whole "smart" player is in one file, read top to bottom.
 #
@@ -13,14 +13,16 @@
 #       everything seen so far (Section 2, UniformSampler).
 #    2. For each guess, pretend all cards are visible and search ahead to score
 #       every legal card (Section 1, AlphaBetaSolver).
-#    3. Play the card with the best average score (Section 4).
+#    3. Play the card with the best average score (Section 4). The "weighted"
+#       agent first weights each guess by how well it explains the auction
+#       (Section 3).
 #  Bidding, redeal and trump choice are inherited from RuleAgent unchanged.
 #
 #  Sections:
 #    1. Full-information solver:  SearchState, SearchLimits, SearchResult,
 #                                 position_from_game, AlphaBetaSolver
 #    2. Hidden-hand sampling:     known_voids, UniformSampler
-#    3. Auction weighting:        auction_weight (unfinished)
+#    3. Auction weighting:        action_probabilities, auction_weight
 #    4. The agent:                SampledSearchAgent
 # =============================================================================
 
@@ -717,6 +719,7 @@ class UniformSampler:
                            observation.trump, observation.bidder, observation.bid,
                            observation.team_tricks, observation.current_trick)
 
+
 # -----------------------------------------------------------------------------
 #  Section 3: Auction weighting
 #
@@ -724,32 +727,63 @@ class UniformSampler:
 #  Deals that better explain the auction count more when averaging card values.
 #  Enable this with use_auction_weights=True. The default is uniform weighting.
 # -----------------------------------------------------------------------------
-def action_probabilities(
-        hand: tuple[Card, ...],
-        high_bid: int | None,
-        *,
-        can_pass: bool,
-    ) -> dict[int | None, float]:
-        """Estimates probabilities for legal bid amounts and None for a legal pass."""
 
-        minimum_bid = 7 if high_bid is None else high_bid + 1
-        estimator = RuleAgent()
-        weights: dict[int | None, float] = {}
+def action_probabilities(hand: tuple[Card, ...], high_bid: int | None, *,
+                         can_pass: bool) -> dict[int | None, float]:
+    """
+    Estimates how likely a player holding `hand` is to make each legal call.
 
-        for bid in range(minimum_bid, 14):
-            suits = eligible_suits(hand, bid)
-            if suits:
-                estimate = max(estimator.estimate_tricks(hand, suit) for suit in suits)
-                weights[bid] = math.exp(-abs(bid - estimate))
+    Parameters
+    ----------
+    hand : tuple of Card
+        The player's 13 starting cards.
+    high_bid : int or None
+        The highest bid so far, or None if nobody has bid yet.
+    can_pass : bool
+        Whether passing is legal (it is not for the fourth player when the
+        other three passed).
 
-        if can_pass:
-            weights[None] = math.exp(-0.5)
+    Returns
+    -------
+    dict
+        Maps each legal bid amount, and None for a pass, to its probability.
+        The probabilities add up to 1.
 
-        if not weights:
-            raise ValueError("No legal auction actions")
+    Raises
+    ------
+    ValueError
+        If the player has no legal call.
 
-        total_weight = sum(weights.values())
-        return {action: weight / total_weight for action, weight in weights.items()}
+    Notes
+    -----
+    A bid is likelier the closer it is to RuleAgent's trick estimate for the
+    best trump suit the bid allows: its weight is exp(-|bid - estimate|).
+    A pass gets the fixed weight exp(-0.5), whatever the hand. The weights are
+    then divided by their total.
+    """
+
+    # Step 1: weight each legal bid by how close it is to the hand's estimate.
+    minimum_bid = 7 if high_bid is None else high_bid + 1
+    estimator = RuleAgent()
+    weights: dict[int | None, float] = {}
+
+    for bid in range(minimum_bid, 14):
+        suits = eligible_suits(hand, bid)
+        if suits:
+            estimate = max(estimator.estimate_tricks(hand, suit) for suit in suits)
+            weights[bid] = math.exp(-abs(bid - estimate))
+
+    # Step 2: add a pass if it is allowed.
+    if can_pass:
+        weights[None] = math.exp(-0.5)
+
+    if not weights:
+        raise ValueError("No legal auction actions")
+
+    # Step 3: scale the weights so they add up to 1.
+    total_weight = sum(weights.values())
+
+    return {action: weight / total_weight for action, weight in weights.items()}
 
 
 def auction_weight(observation: Observation, position: SearchState) -> float:

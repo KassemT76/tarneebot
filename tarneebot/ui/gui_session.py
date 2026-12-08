@@ -36,7 +36,7 @@ class Settings:
     human_seat : int
         The seat (0 to 3) the person plays.
     ai : str
-        AI type for the other three seats: "rule", "random" or "sampled".
+        AI type for the other three seats: any name in agents.AI_NAMES.
     """
 
     seed: int | None = None
@@ -103,7 +103,7 @@ class GuiSession:
         self.finished_sets: list[Game] = []
         self.game = Game(self.seed, dealer=None)  # first dealer is picked at random
 
-        # Step 3: create the players. The sampled AI gets a short time limit so the
+        # Step 3: create the players. The search AIs get a short time limit so the
         # window stays responsive.
         self.names = tuple("human" if p == settings.human_seat else settings.ai for p in range(4))
         self.agents = make_agents(self.names, self.agent_seed, samples=10,
