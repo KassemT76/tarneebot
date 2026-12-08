@@ -8,7 +8,8 @@ Claude Code. Edit only this file; never copy its contents into the others.
 
 Tarneebot is a COMP 3106 course project: a Tarneeb (Lebanese/Levantine trick-taking
 card game) simulator plus AI agents. Pure Python 3.11+, standard library only at
-runtime. Tkinter for the GUI. NumPy is used only by `train_bidding.py`.
+runtime. Tkinter for the GUI. NumPy is used only by `train_bidding.py` (training and
+exporting the ridge model); playing with the exported model needs only the standard library.
 
 Authoritative docs (read these before changing game behaviour):
 - `docs/rules.md`: the house rules the group agreed on. Code must match it.
@@ -27,6 +28,8 @@ python -m tarneebot replay runs/match.json   # re-run a log and verify it matche
 python -m tarneebot solve --seed 42 --bidder 1 --bid 8 --trump S --remaining-tricks 2
 python -m tarneebot dataset --output data/week2_bidding.csv --base-deals 25 --duplicates --seed 3106 --agent-seed 40 --policy rule
 python -m tarneebot.experiments.train_bidding   # needs numpy; ridge regression vs rule estimator
+python -m tarneebot.experiments.train_bidding --export tarneebot/agents/ridge_model.json   # refit the bundled model
+python -m tarneebot.experiments.compare_sampling --first ridge --second rule --pairs 2 --samples 2   # paired benchmark
 ```
 
 There is no linter or formatter configured. `runs/`, `build/`, `dist/` are gitignored output.
@@ -48,20 +51,27 @@ tarneebot/
                       can_request_redeal, legal_cards, trick_winner, score_changes, cheap_card_key
     engine.py         Game: the state machine for one set (game to 41). IllegalAction.
   agents/             players; one file per agent type, named <type>_agent.py
-    __init__.py       Agent protocol, AGENT_NAMES, make_agents(names, agent_seed, ...)
+    __init__.py       Agent protocol, AGENT_NAMES, AI_NAMES (all but "human"),
+                      make_agents(names, agent_seed, ...)
     random_agent.py   RandomAgent
     rule_agent.py     RuleAgent, HeuristicWeights
     human_agent.py    HumanAgent (terminal input)
+    ridge_agent.py    RidgeAgent (learned bidding, RuleAgent play), load_model
+    ridge_model.json  the exported ridge model (package data; see pyproject.toml and build_exe.ps1)
+    bidding_features.py  FEATURE_COLUMNS, hand_features (shared by dataset.py and RidgeAgent)
     sampled_agent.py  The whole search player in one file, in four marked sections:
                       1. SearchState, SearchLimits, SearchResult, AlphaBetaSolver, position_from_game
                       2. known_voids, UniformSampler
-                      3. auction_weight (unfinished, see below)
-                      4. SampledSearchAgent
+                      3. action_probabilities, auction_weight
+                      4. SampledSearchAgent ("sampled", or "weighted" with use_auction_weights=True)
   experiments/        headless runs and data
     simulate.py       play_deal, start_contract, run_simulation, RunLimitExceeded
     logs.py           game_record, write_json, replay_game
-    dataset.py        hand_features, generate_dataset (bidding CSV + metadata JSON)
-    train_bidding.py  grouped 5-fold ridge regression vs RuleAgent (only file that needs numpy)
+    dataset.py        generate_dataset (bidding CSV + metadata JSON)
+    train_bidding.py  grouped 5-fold ridge regression vs RuleAgent; --export writes
+                      agents/ridge_model.json (only file that needs numpy)
+    compare_sampling.py  paired benchmark of two policies (weighted, sampled, ridge, rule)
+                      with a bootstrap confidence interval
   ui/                 ways to run it
     cli.py            argparse subcommands: simulate, play, gui, dataset, replay, solve
     gui_session.py    GuiSession / Settings: Tk-free game controller (testable headless)
@@ -73,8 +83,10 @@ launch_gui.py         PyInstaller entry point; build_exe.ps1 builds dist/Tarneeb
 Where new code goes:
 - A rule change: `game/rules.py` (plus `docs/rules.md` and `tests/game/`).
 - A new player: `agents/<type>_agent.py`, then register its name in `make_agents` and
-  `AGENT_NAMES`, and add it to the `--agents` / `--ai` choices in `ui/cli.py` and
-  `ui/gui_session.Settings` / `ui/gui.main`.
+  `AGENT_NAMES`. The CLI's `--agents`, the GUI's `--ai` and `Settings` read their choices
+  from `AGENT_NAMES` / `AI_NAMES`, so they pick it up automatically.
+- A new bidding feature: `agents/bidding_features.py`, then regenerate the dataset and
+  re-export `ridge_model.json` (the model's feature list must match).
 - A new experiment or data script: `experiments/`, exposed through `ui/cli.py` if users run it.
 
 ## Code style (follow this for all new and changed code)
@@ -205,17 +217,26 @@ for byte).
   suit, hand sizes, and "bidder holds at most bid-1 trumps" for bids < 13) and samples
   uniformly without rejection.
 - `SampledSearchAgent`: subclass of `RuleAgent`; only card play is search-based. Bidding,
-  redeal, and trump choice fall back to `RuleAgent`.
+  redeal, and trump choice fall back to `RuleAgent`. With `use_auction_weights=True`
+  (the `weighted` agent), each sample's card values count in proportion to
+  `auction_weight`: the product, over every other player's call, of
+  `action_probabilities`. A bid's weight is `exp(-|bid - RuleAgent estimate|)` and a pass
+  is a fixed `exp(-0.5)`, normalized over the legal calls. The same samples are searched
+  as with uniform weighting; only the averaging changes.
+- `RidgeAgent`: overrides only `estimate_tricks` with the ridge model in
+  `ridge_model.json` (one-hot trump suit plus `hand_features`, standardized, clipped to
+  0..13), so bidding and trump change and card play stays `RuleAgent`'s.
 
 ## Known rough edges (check before relying on them)
 
-- `agents/sampled_agent.auction_weight` calls `action_probabilities(...)`, which is **not
-  defined anywhere**. It only runs when `SampledSearchAgent(use_auction_weights=True)`, which
-  no caller sets. Enabling it raises `NameError` until a bid-likelihood model is written.
-- The trained ridge model is evaluated but never saved or used in play; agents still bid
-  with `RuleAgent.estimate_tricks`.
-- Roadmap (from `docs/week1-2.md`): bid-likelihood model and Bayesian sample weighting,
-  learned bidding, tournaments with confidence intervals, ablations.
+- The bid-likelihood model in `action_probabilities` is hand-made, not learned: it uses
+  `RuleAgent`'s estimate (not the ridge one), and the pass weight does not depend on the
+  hand, so a strong hand that passed is not treated as surprising.
+- No full benchmark result is recorded yet. A small run of `compare_sampling` showed no
+  difference between `weighted` and `sampled`; run the default 40 pairs before claiming one.
+- `ridge_model.json` must be re-exported whenever the dataset or `FEATURE_COLUMNS`
+  changes; `tests/experiments/test_train_bidding.py` checks they still agree.
+- Roadmap: a learned bid-likelihood model, ablations.
 
 ## Testing notes
 
@@ -223,6 +244,7 @@ for byte).
   `finish` (play out with agents and check invariants), `late_game` (endgame positions).
 - Solver tests compare alpha-beta against brute-force minimax on small endgames; sampler
   tests compare frequencies against enumerated deals. Keep these exactness checks passing.
+- Tests that need NumPy (`tests/experiments/test_train_bidding.py`) skip without it.
 - GUI tests need Tkinter and a display; they skip otherwise. `GuiSession` logic is testable
   without Tk. In a headless Linux container: `xvfb-run -a python3.12 -m unittest tests.ui.test_gui`
   (use whichever Python has `tkinter`).

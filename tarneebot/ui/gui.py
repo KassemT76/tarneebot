@@ -17,8 +17,7 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from ..agents import RuleAgent
-from ..agents import AI_NAMES
+from ..agents import AI_NAMES, RuleAgent
 from ..experiments.logs import write_json
 from ..game.cards import RANK_NAMES, Suit
 from ..game.engine import IllegalAction
@@ -177,7 +176,7 @@ class TarneebApp:
         ttk.Combobox(form, textvariable=self.seat_var, values=("0", "1", "2", "3"),
                      state="readonly", width=11).grid(row=0, column=1, sticky="ew")
         ttk.Combobox(form, textvariable=self.ai_var, values=AI_NAMES,
-             state="readonly", width=11).grid(row=1, column=1, sticky="ew")
+                     state="readonly", width=11).grid(row=1, column=1, sticky="ew")
         form.columnconfigure(1, weight=1)
 
         ttk.Button(sidebar, text="New match (fresh cards)", style="Accent.TButton",

@@ -1,31 +1,55 @@
 # =============================================================================
 #  ridge_agent.py  |  Learned bidding
 # -----------------------------------------------------------------------------
-#  What lives here: a ridge trick predictor that drives bidding and trump.
-#  Who uses it:     the agent factory and bidding comparisons.
-#  Why separate:    compare bidding policies with identical card play.
+#  What lives here: RidgeAgent, which bids and picks trump with a trained ridge
+#                   regression model, and load_model(), which reads that model.
+#  Who uses it:     make_agents() ("ridge") and experiments/compare_sampling.py.
+#  Why separate:    the bidder can be compared with RuleAgent while card play
+#                   stays identical (RidgeAgent inherits RuleAgent's play).
+#
+#  The model lives in ridge_model.json next to this file. Refit it with
+#    python -m tarneebot.experiments.train_bidding --export tarneebot/agents/ridge_model.json
 # =============================================================================
 
 from functools import lru_cache
 from importlib.resources import files
 import json
 
+from ..game.cards import Card, Suit
 from .bidding_features import hand_features
 from .rule_agent import RuleAgent
 
 
 @lru_cache(maxsize=1)
-def load_model():
-    """Loads the bundled ridge model once per Python process."""
+def load_model() -> dict:
+    """
+    Loads the bundled ridge model once per Python process. The dict holds
+    "suits", "features", "intercept", "mean", "scale" and "coefficients".
+    """
     model_file = files(__package__).joinpath("ridge_model.json")
     return json.loads(model_file.read_text(encoding="utf-8"))
 
 
 class RidgeAgent(RuleAgent):
-    """Uses learned trick estimates for bidding and inherits rule-based play."""
+    """
+    A RuleAgent whose trick estimate comes from the trained ridge model.
 
-    def estimate_tricks(self, hand, trump):
-        """Predicts tricks for a hand and proposed trump, clipped to 0–13."""
+    RuleAgent's bidding and trump choice both call estimate_tricks(), so
+    overriding it changes the auction and trump; redeal and card play are
+    inherited unchanged.
+
+    Attributes
+    ----------
+    weights : HeuristicWeights
+        Inherited from RuleAgent; not used by the ridge estimate.
+    """
+
+    def estimate_tricks(self, hand: tuple[Card, ...], trump: Suit) -> float:
+        """
+        Predicts the tricks a hand should take with `trump` as trump, clipped
+        to 0..13. The inputs are a one-hot trump suit followed by
+        hand_features(), each standardized with the training mean and scale.
+        """
 
         model = load_model()
         features = hand_features(hand, trump)
@@ -39,4 +63,5 @@ class RidgeAgent(RuleAgent):
                 model["coefficients"], strict=True
             )
         )
+
         return min(13.0, max(0.0, estimate))

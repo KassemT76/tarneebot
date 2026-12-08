@@ -2,12 +2,14 @@
 #  train_bidding.py  |  Learning to estimate tricks from a hand
 # -----------------------------------------------------------------------------
 #  What lives here: a grouped 5-fold evaluation of ridge regression against
-#                   RuleAgent's hand-written trick estimate, on the bidding CSV.
+#                   RuleAgent's hand-written trick estimate, on the bidding CSV,
+#                   and (with --export) saving a model fitted on every row.
 #  Who uses it:     run by hand, from the repository root:
 #                       python -m tarneebot.experiments.train_bidding
+#                       python -m tarneebot.experiments.train_bidding --export tarneebot/agents/ridge_model.json
+#                   agents/ridge_agent.py plays with the exported model.
 #  Why separate:    the only file that needs numpy; the rest of the package
-#                   uses the standard library only. The model is evaluated
-#                   here but not yet saved or used by any agent.
+#                   uses the standard library only.
 # =============================================================================
 
 import argparse
@@ -72,24 +74,31 @@ def load_dataset(csv_path):
 
 
 def fit_ridge(train_x, train_y, alpha):
-    """Fits ridge regression and returns the parameters needed for prediction."""
+    """
+    Fits ridge regression (linear regression with a penalty on large weights)
+    and returns (mean, scale, coefficients, intercept), everything needed to predict.
+    """
 
+    # Step 1: standardize each feature using the training rows only.
     mean = train_x.mean(axis=0)
     scale = train_x.std(axis=0)
     scale[scale == 0] = 1.0
 
     train_scaled = (train_x - mean) / scale
+
+    # Step 2: solve (X^T X + alpha * I) w = X^T (y - mean(y)) for the weights w.
     intercept = train_y.mean()
     penalty = alpha * np.eye(train_scaled.shape[1])
     coefficients = np.linalg.solve(
         train_scaled.T @ train_scaled + penalty,
         train_scaled.T @ (train_y - intercept),
     )
+
     return mean, scale, coefficients, intercept
 
 
 def predict_ridge(train_x, train_y, test_x, alpha):
-    """Fits ridge on training rows and predicts held-out trick counts."""
+    """Fits ridge on the training rows and predicts tricks for the test rows, clipped to 0..13."""
 
     mean, scale, coefficients, intercept = fit_ridge(train_x, train_y, alpha)
     return np.clip(intercept + ((test_x - mean) / scale) @ coefficients, 0, 13)
@@ -102,9 +111,15 @@ def report(name, targets, predictions):
     print(f"{'':18} Within one trick: {(errors <= 1).mean():.1%}")
 
 
-def main():
+def main(argv=None):
     """
-    Runs the cross-validation and prints both models' results.
+    Runs the cross-validation, prints both models' results, and optionally
+    exports a model fitted on every row.
+
+    Parameters
+    ----------
+    argv : list of str or None
+        Command-line arguments; None reads sys.argv.
 
     Command-line options
     --------------------
@@ -112,6 +127,9 @@ def main():
         The dataset (default data/week2_bidding.csv).
     --alpha NUMBER
         Ridge penalty strength (default 10).
+    --export PATH
+        Also fit on all rows and write the model as JSON (the format
+        agents/ridge_agent.py reads).
 
     Notes
     -----
@@ -128,7 +146,7 @@ def main():
     )
     parser.add_argument("--alpha", type=float, default=10.0)
     parser.add_argument("--export", type=Path, help="save a model fitted on all rows")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not np.isfinite(args.alpha) or args.alpha <= 0:
         parser.error("--alpha must be a positive finite number")
@@ -156,6 +174,8 @@ def main():
     print(f"\nResults across {len(targets)} held-out predictions")
     report("Rule-based", targets, baseline)
     report("Ridge regression", targets, predictions)
+
+    # Step 5: optionally fit on every row and save the model for RidgeAgent.
     if args.export is not None:
         mean, scale, coefficients, intercept = fit_ridge(
             features, targets, args.alpha

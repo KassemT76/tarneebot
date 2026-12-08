@@ -9,8 +9,12 @@
 #  Files:  random_agent.py   RandomAgent: any legal action, at random
 #          rule_agent.py     RuleAgent: trick-estimate bidding, cheap card play
 #          human_agent.py    HumanAgent: a person in the terminal
+#          ridge_agent.py    RidgeAgent: learned bidding, RuleAgent card play
 #          sampled_agent.py  SampledSearchAgent: guesses hidden hands and
-#                            searches ahead to choose cards
+#                            searches ahead to choose cards ("sampled"), or
+#                            weights the guesses by the auction ("weighted")
+#          bidding_features.py, ridge_model.json: inputs and weights for
+#                            RidgeAgent
 #
 #  Every agent's only game input is an immutable Observation, never the Game,
 #  so no agent can see other players' cards.
@@ -27,10 +31,11 @@ from .rule_agent import HeuristicWeights, RuleAgent
 from .sampled_agent import SampledSearchAgent, SearchLimits
 
 AGENT_NAMES = ("random", "rule", "human", "sampled", "ridge", "weighted")
-"""The agent names accepted by make_agents(), the CLI's --agents and the GUI's --ai."""
+"""The agent names accepted by make_agents() and the CLI's --agents."""
 
 AI_NAMES = tuple(name for name in AGENT_NAMES if name != "human")
-"""Computer-controlled players available in the desktop game."""
+"""Computer-controlled players: every agent name except "human". Used by the GUI's --ai."""
+
 
 class Agent(Protocol):
     """
