@@ -71,29 +71,28 @@ def load_dataset(csv_path):
     )
 
 
-def predict_ridge(train_x, train_y, test_x, alpha):
-    """
-    Fits ridge regression (linear regression with a penalty on large weights)
-    on the training rows and predicts tricks for the test rows, clipped to 0..13.
-    """
+def fit_ridge(train_x, train_y, alpha):
+    """Fits ridge regression and returns the parameters needed for prediction."""
 
-    # Step 1: standardize each feature using the training rows only.
     mean = train_x.mean(axis=0)
     scale = train_x.std(axis=0)
     scale[scale == 0] = 1.0
 
     train_scaled = (train_x - mean) / scale
-    test_scaled = (test_x - mean) / scale
-
-    # Step 2: solve (X^T X + alpha * I) w = X^T (y - mean(y)) for the weights w.
     intercept = train_y.mean()
     penalty = alpha * np.eye(train_scaled.shape[1])
     coefficients = np.linalg.solve(
         train_scaled.T @ train_scaled + penalty,
         train_scaled.T @ (train_y - intercept),
     )
+    return mean, scale, coefficients, intercept
 
-    return np.clip(intercept + test_scaled @ coefficients, 0, 13)
+
+def predict_ridge(train_x, train_y, test_x, alpha):
+    """Fits ridge on training rows and predicts held-out trick counts."""
+
+    mean, scale, coefficients, intercept = fit_ridge(train_x, train_y, alpha)
+    return np.clip(intercept + ((test_x - mean) / scale) @ coefficients, 0, 13)
 
 
 def report(name, targets, predictions):
@@ -128,6 +127,7 @@ def main():
         "--csv", type=Path, default=Path("data/week2_bidding.csv")
     )
     parser.add_argument("--alpha", type=float, default=10.0)
+    parser.add_argument("--export", type=Path, help="save a model fitted on all rows")
     args = parser.parse_args()
 
     if not np.isfinite(args.alpha) or args.alpha <= 0:
@@ -156,6 +156,27 @@ def main():
     print(f"\nResults across {len(targets)} held-out predictions")
     report("Rule-based", targets, baseline)
     report("Ridge regression", targets, predictions)
+    if args.export is not None:
+        mean, scale, coefficients, intercept = fit_ridge(
+            features, targets, args.alpha
+        )
+        metadata = json.loads(
+            args.csv.with_suffix(".metadata.json").read_text(encoding="utf-8")
+        )
+        model = {
+            "suits": [suit.value for suit in Suit],
+            "features": [
+                name for name in metadata["feature_columns"]
+                if name != "proposed_trump"
+            ],
+            "intercept": float(intercept),
+            "mean": mean.tolist(),
+            "scale": scale.tolist(),
+            "coefficients": coefficients.tolist(),
+        }
+        args.export.write_text(
+            json.dumps(model, indent=2) + "\n", encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":
