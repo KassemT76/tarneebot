@@ -125,8 +125,8 @@ class PlayCard:
             raise ValueError("play must contain a Card")
 
 
-# Any one of the actions above.
 Action: TypeAlias = AcceptDeal | RequestRedeal | Pass | Bid | ChooseTrump | PlayCard
+"""Any one of the six actions: AcceptDeal, RequestRedeal, Pass, Bid, ChooseTrump, PlayCard."""
 
 
 # -----------------------------------------------------------------------------

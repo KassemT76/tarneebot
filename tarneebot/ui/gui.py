@@ -24,17 +24,25 @@ from ..game.engine import IllegalAction
 from .gui_session import GuiSession, Settings
 from ..game.state import AcceptDeal, Bid, ChooseTrump, Phase, PlayCard, RequestRedeal, Pass
 
-# Colours for the table: green felt, cream panels, dark ink, gold highlights.
 FELT = "#164b3c"
-CREAM = "#f5f2e9"
-INK = "#18382d"
-GOLD = "#f0ce7a"
+"""Green table colour (the window and canvas background)."""
 
-# Suit symbols and full names shown on cards and buttons.
-SYMBOLS = {Suit.CLUBS: "♣", Suit.DIAMONDS: "♦",
-           Suit.HEARTS: "♥", Suit.SPADES: "♠"}
+CREAM = "#f5f2e9"
+"""Cream colour of the side panel."""
+
+INK = "#18382d"
+"""Dark green text colour used on cream."""
+
+GOLD = "#f0ce7a"
+"""Highlight colour: whose turn it is, and the borders of playable cards."""
+
+SYMBOLS = {Suit.CLUBS: "\u2663", Suit.DIAMONDS: "\u2666",
+           Suit.HEARTS: "\u2665", Suit.SPADES: "\u2660"}
+"""Suit symbols drawn on cards and trump buttons (clubs, diamonds, hearts, spades)."""
+
 SUIT_NAMES = {Suit.CLUBS: "Clubs", Suit.DIAMONDS: "Diamonds",
               Suit.HEARTS: "Hearts", Suit.SPADES: "Spades"}
+"""Full suit names shown in the side panel and on trump buttons."""
 
 
 class TarneebApp:

@@ -25,8 +25,8 @@ from .random_agent import RandomAgent
 from .rule_agent import HeuristicWeights, RuleAgent
 from .sampled_agent import SampledSearchAgent, SearchLimits
 
-# The names accepted by make_agents(), the CLI's --agents and the GUI's --ai.
 AGENT_NAMES = ("random", "rule", "human", "sampled")
+"""The agent names accepted by make_agents(), the CLI's --agents and the GUI's --ai."""
 
 
 class Agent(Protocol):

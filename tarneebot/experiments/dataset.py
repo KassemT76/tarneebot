@@ -22,18 +22,20 @@ from .logs import write_json
 from .simulate import play_deal, start_contract
 
 
-# Model inputs: facts about the bidder's hand (plus proposed_trump, added separately).
 FEATURE_COLUMNS = ["aces", "kings", "queens", "jacks", "high_card_points",
                    "clubs", "diamonds", "hearts", "spades", "void_suits", "singletons",
                    "trump_count", "trump_high_card_points", "trump_top_run"]
+"""Model inputs: facts about the bidder's hand (plus proposed_trump, added separately)."""
 
-# Bookkeeping columns: seeds and IDs that let any row be regenerated.
-# These must NOT be used as model inputs.
 AUDIT_COLUMNS = ["base_deal_id", "layout_id", "base_index", "deal_seed", "fold",
                  "rotation", "bidder", "hand", "contract", "policy", "rollout", "continuation_seed"]
+"""
+Bookkeeping columns: seeds and IDs that let any row be regenerated.
+These must NOT be used as model inputs.
+"""
 
-# Full CSV column order. The label (what a model predicts) is team_tricks.
 FIELDNAMES = AUDIT_COLUMNS + ["proposed_trump"] + FEATURE_COLUMNS + ["team_tricks"]
+"""Full CSV column order. The label (what a model predicts) is team_tricks."""
 
 
 def hand_features(hand: tuple[Card, ...], trump: Suit) -> dict[str, int]:

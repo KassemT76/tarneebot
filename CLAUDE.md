@@ -135,6 +135,16 @@ and what it holds, so hovering over it (e.g. `Card`, `Suit`, `Bid`) explains it:
 then `Attributes` listing every field (or `Members` for an enum like `Suit` or `Phase`).
 A class with no fields (e.g. `Pass`) gets a one-line docstring saying so. Use `"""`.
 
+**Module constants** (e.g. `SUITS`, `RANK_NAMES`, `FEATURE_COLUMNS`) get a docstring on the
+line right after the assignment, so VS Code shows it on hover:
+
+```python
+RANK_NAMES = {11: "J", 12: "Q", 13: "K", 14: "A"}
+"""Picture-card ranks and their letters. Ranks 2 to 10 print as numbers."""
+```
+
+Keep non-ASCII characters out of source; write them as escapes (`"\u2663"` for a club).
+
 **Inline comments.** In long functions, label each logical block with a numbered step:
 `# Step 1: make sure the contract and trick counts are possible.` Elsewhere, comment only
 lines that are not obvious, and explain the reason or the game rule, not the syntax.
@@ -148,8 +158,8 @@ left as they are; no auto-formatter is used.
 (`"""Checks ..."""` for tests). `python -m unittest -v` prints the first line of each.
 
 **Checking a comments-only change.** Comments and docstrings must not change behaviour.
-Compare each file's AST to the previous commit with docstrings removed; it must be
-identical. Then run the tests and regenerate `data/week2_bidding.csv` (it must match byte
+Compare each file's AST to the previous commit with all standalone strings (docstrings)
+removed; it must be identical. Then run the tests and regenerate `data/week2_bidding.csv` (it must match byte
 for byte).
 
 ## Core conventions and invariants

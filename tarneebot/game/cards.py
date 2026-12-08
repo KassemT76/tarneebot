@@ -27,11 +27,11 @@ class Suit(str, Enum):
     SPADES = "S"
 
 
-# Suit order used for sorting and tie-breaking: clubs, diamonds, hearts, spades.
 SUITS = tuple(Suit)
+"""All four suits in the order used for sorting and tie-breaking: clubs, diamonds, hearts, spades."""
 
-# Picture-card ranks and their letters. Ranks 2 to 10 print as numbers.
 RANK_NAMES = {11: "J", 12: "Q", 13: "K", 14: "A"}
+"""Picture-card ranks and their letters. Ranks 2 to 10 print as numbers."""
 
 
 @dataclass(frozen=True)
@@ -94,8 +94,8 @@ def full_deck() -> tuple[Card, ...]:
     return tuple(Card(suit, rank) for suit in SUITS for rank in range(2, 15))
 
 
-# Cards each player receives per pass around the table: 4 + 4 + 4 + 1 = 13.
 DEAL_PACKETS = (4, 4, 4, 1)
+"""Cards each player receives per pass around the table: 4 + 4 + 4 + 1 = 13."""
 
 
 def deal_cards(rng: random.Random, dealer: int = 0) -> tuple[tuple[Card, ...], ...]:
