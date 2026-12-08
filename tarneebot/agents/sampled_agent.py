@@ -32,7 +32,7 @@ import random
 import time
 
 from ..game.cards import Card, SUITS, Suit, card_key, full_deck, sorted_hand
-from ..game.rules import legal_cards, score_changes, team_of, trick_winner
+from ..game.rules import eligible_suits, legal_cards, score_changes, team_of, trick_winner
 from ..game.state import Action, Observation, Phase, PlayCard, PlayedCard
 from .rule_agent import RuleAgent
 
@@ -717,16 +717,40 @@ class UniformSampler:
                            observation.trump, observation.bidder, observation.bid,
                            observation.team_tricks, observation.current_trick)
 
-
 # -----------------------------------------------------------------------------
-#  Section 3: Auction weighting (UNFINISHED)
+#  Section 3: Auction weighting
 #
-#  The idea: a sampled deal where the other players' bids make sense should
-#  count more than one where they do not. It needs a bid-likelihood model,
-#  action_probabilities(), which is not written yet, so auction_weight() raises
-#  NameError if called. It only runs with use_auction_weights=True, which
-#  nothing sets.
+#  Estimate how likely the observed bids and passes are for each sampled deal.
+#  Deals that better explain the auction count more when averaging card values.
+#  Enable this with use_auction_weights=True. The default is uniform weighting.
 # -----------------------------------------------------------------------------
+def action_probabilities(
+        hand: tuple[Card, ...],
+        high_bid: int | None,
+        *,
+        can_pass: bool,
+    ) -> dict[int | None, float]:
+        """Estimates probabilities for legal bid amounts and None for a legal pass."""
+
+        minimum_bid = 7 if high_bid is None else high_bid + 1
+        estimator = RuleAgent()
+        weights: dict[int | None, float] = {}
+
+        for bid in range(minimum_bid, 14):
+            suits = eligible_suits(hand, bid)
+            if suits:
+                estimate = max(estimator.estimate_tricks(hand, suit) for suit in suits)
+                weights[bid] = math.exp(-abs(bid - estimate))
+
+        if can_pass:
+            weights[None] = math.exp(-0.5)
+
+        if not weights:
+            raise ValueError("No legal auction actions")
+
+        total_weight = sum(weights.values())
+        return {action: weight / total_weight for action, weight in weights.items()}
+
 
 def auction_weight(observation: Observation, position: SearchState) -> float:
     """
@@ -748,8 +772,6 @@ def auction_weight(observation: Observation, position: SearchState) -> float:
     ------
     ValueError
         If the starting hands cannot be rebuilt.
-    NameError
-        Always, until action_probabilities() is written.
     """
 
     # Step 1: rebuild each seat's starting hand: cards left plus cards played.
@@ -806,7 +828,8 @@ class SampledSearchAgent(RuleAgent):
     decision_seconds : float or None
         Optional time limit for a whole decision (breaks reproducibility).
     use_auction_weights : bool
-        Weight guesses by auction_weight(). Unfinished; leave False.
+        Whether to weight sampled deals by how well they explain the auction.
+        Defaults to False, which gives each sampled deal equal weight.
     last_stats : dict
         Statistics from the last card decision, for experiments.
     """
