@@ -154,6 +154,9 @@ tarneebot/
 tests/           mirrors tarneebot/: game/, agents/, experiments/, ui/
 ```
 
+`AGENTS.md` describes the code layout and style for AI coding agents (Codex and
+Antigravity read it directly; `CLAUDE.md` imports it for Claude Code).
+
 - `data/`: generated bidding dataset
 - `docs/`: rules, implementation notes, and screenshots
 - `runs/`: generated experiment logs and smoke-test artifacts
