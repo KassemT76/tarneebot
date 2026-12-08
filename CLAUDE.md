@@ -75,6 +75,81 @@ Where new code goes:
   `ui/gui_session.Settings` / `ui/gui.main`.
 - A new experiment or data script: `experiments/`, exposed through `ui/cli.py` if users run it.
 
+## Code style (follow this for all new and changed code)
+
+The group chose this style so a TA can follow the code. Keep it consistent.
+
+**File header.** Every `.py` file starts with this banner (all three labels, always):
+
+```python
+# =============================================================================
+#  rules.py  |  Tarneeb rule functions
+# -----------------------------------------------------------------------------
+#  What lives here: the rules only (legal cards, trick winner, scoring).
+#  Who uses it:     game/engine.py and every agent.
+#  Why separate:    one place to change a rule; nothing here stores state.
+# =============================================================================
+```
+
+**Function headers** depend on size:
+- Under 20 lines: a one-line `#` comment as the first line of the body, starting with a
+  verb ("Computes", "Returns", "Checks"). If the body after it is 3 lines or fewer, no
+  blank line; otherwise one blank line after the comment.
+
+  ```python
+  def team_of(player: int) -> int:
+      # Computes the team (0 or 1) that a seat belongs to.
+      return player % 2
+  ```
+
+- 20 lines or more (or short but tricky, like `engine._auction_action`): a NumPy-style
+  docstring with a summary line and only the sections that apply: `Parameters`,
+  `Returns`, `Raises`. Add `Notes` **only** for large functions whose logic needs
+  explaining (the algorithm, a rule, a "why"). Point to `docs/rules.md` when a rule applies.
+
+  ```python
+  def score_changes(bidder: int, bid: int, tricks: Sequence[int]) -> tuple[int, int]:
+      """
+      Computes each team's score change at the end of a deal.
+
+      Parameters
+      ----------
+      bidder : int
+          Seat (0 to 3) of the auction winner.
+      ...
+      Returns
+      -------
+      tuple of int
+          (team 0 change, team 1 change).
+
+      Notes
+      -----
+      Made contract: bidders score their tricks, defenders score 0.
+      See docs/rules.md, "Scoring".
+      """
+  ```
+
+**Classes.** Big classes (Game, AlphaBetaSolver, UniformSampler, the agents, GuiSession,
+TarneebApp) get a NumPy docstring with a summary and an `Attributes` section. Small
+record/dataclass types get a one-line `#` comment directly above the class.
+
+**Inline comments.** In long functions, label each logical block with a numbered step:
+`# Step 1: make sure the contract and trick counts are possible.` Elsewhere, comment only
+lines that are not obvious, and explain the reason or the game rule, not the syntax.
+
+**Spacing.** Blank line after a function's header comment/docstring (except the 3-line
+case above), between logical blocks, around `if/else` blocks, and before `return`.
+Blank lines are truly empty (no trailing spaces). Variable names and line lengths are
+left as they are; no auto-formatter is used.
+
+**Tests.** Each test file has the banner; each test class gets a `#` comment above it and
+each test method a one-line `# Checks ...` comment.
+
+**Checking a comments-only change.** Comments and docstrings must not change behaviour.
+Compare each file's AST to the previous commit with docstrings removed; it must be
+identical. Then run the tests and regenerate `data/week2_bidding.csv` (it must match byte
+for byte).
+
 ## Core conventions and invariants
 
 - **Seats** are 0..3. Teams: `seat % 2` (0&2 vs 1&3). Turn order is `seat + 1` mod 4,
