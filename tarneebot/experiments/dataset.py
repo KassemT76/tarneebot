@@ -15,17 +15,12 @@ from pathlib import Path
 import random
 
 from ..agents import make_agents
-from ..game.cards import Card, SUITS, Suit, deal_cards
+from ..agents.bidding_features import FEATURE_COLUMNS, hand_features
+from ..game.cards import SUITS, deal_cards
 from ..game.engine import Game, deal_identity
 from ..game.rules import minimum_contract, team_of
 from .logs import write_json
 from .simulate import play_deal, start_contract
-
-
-FEATURE_COLUMNS = ["aces", "kings", "queens", "jacks", "high_card_points",
-                   "clubs", "diamonds", "hearts", "spades", "void_suits", "singletons",
-                   "trump_count", "trump_high_card_points", "trump_top_run"]
-"""Model inputs: facts about the bidder's hand (plus proposed_trump, added separately)."""
 
 AUDIT_COLUMNS = ["base_deal_id", "layout_id", "base_index", "deal_seed", "fold",
                  "rotation", "bidder", "hand", "contract", "policy", "rollout", "continuation_seed"]
@@ -36,35 +31,6 @@ These must NOT be used as model inputs.
 
 FIELDNAMES = AUDIT_COLUMNS + ["proposed_trump"] + FEATURE_COLUMNS + ["team_tricks"]
 """Full CSV column order. The label (what a model predicts) is team_tricks."""
-
-
-def hand_features(hand: tuple[Card, ...], trump: Suit) -> dict[str, int]:
-    """
-    Computes the model's input numbers for one hand and proposed trump suit:
-    honour counts, high-card points (A=4, K=3, Q=2, J=1), suit lengths, voids,
-    singletons, and trump length, points and unbroken run down from the ace.
-    """
-
-    counts = [sum(c.suit == suit for c in hand) for suit in SUITS]
-    trump_ranks = {c.rank for c in hand if c.suit == trump}
-
-    # Length of the unbroken trump sequence from the ace down (A, K, Q, ...).
-    top_run = 0
-    for rank in range(14, 1, -1):
-        if rank not in trump_ranks:
-            break
-        top_run += 1
-
-    return {"aces": sum(c.rank == 14 for c in hand),
-            "kings": sum(c.rank == 13 for c in hand),
-            "queens": sum(c.rank == 12 for c in hand),
-            "jacks": sum(c.rank == 11 for c in hand),
-            "high_card_points": sum(max(0, c.rank - 10) for c in hand),
-            **dict(zip(("clubs", "diamonds", "hearts", "spades"), counts)),
-            "void_suits": counts.count(0), "singletons": counts.count(1),
-            "trump_count": len(trump_ranks),
-            "trump_high_card_points": sum(max(0, rank - 10) for rank in trump_ranks),
-            "trump_top_run": top_run}
 
 
 def generate_dataset(output: str | Path, base_deals: int = 25, seed: int = 0,
