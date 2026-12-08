@@ -13,45 +13,54 @@ from statistics import mean, quantiles
 from time import perf_counter
 
 from ..agents.sampled_agent import SampledSearchAgent, SearchLimits
+from ..agents.ridge_agent import RidgeAgent
+from ..agents.rule_agent import RuleAgent
 from ..game.engine import Game
 from ..game.state import Phase
 from .simulate import play_deal
 
 
-class TimedAgent(SampledSearchAgent):
+class TimedAgent:
     """Records card-play decision durations in the seconds list."""
 
-    def __init__(self, **kwargs):
-        """Initializes the sampler and its timing list."""
-        super().__init__(**kwargs)
+    def __init__(self, agent):
+        """Stores the agent and initializes its timing list."""
+        self.agent = agent
         self.seconds = []
 
     def choose_action(self, observation):
         """Times each card-play decision, including forced plays."""
         started = perf_counter()
-        action = super().choose_action(observation)
+        action = self.agent.choose_action(observation)
         if observation.phase == Phase.PLAY:
             self.seconds.append(perf_counter() - started)
 
         return action
 
 
-def run_leg(seed, weighted_team, samples, limits, timings):
-    """Plays one deal with weighted search assigned to the given partnership."""
+def run_leg(seed, first_team, matchup, samples, limits, timings):
+    """Plays one deal with the first policy on the specified partnership."""
 
     game = Game(seed=seed, dealer=seed % 4)
-    agents = tuple(
-        TimedAgent(
-            seed=4 * seed + seat,
-            samples=samples,
-            limits=limits,
-            use_auction_weights=seat % 2 == weighted_team,
-        )
-        for seat in range(4)
-    )
-    play_deal(game, agents)
+    agents = []
+    for seat in range(4):
+        name = matchup[seat % 2 != first_team]
+        if name == "ridge":
+            agent = RidgeAgent()
+        elif name == "rule":
+            agent = RuleAgent()
+        else:
+            agent = SampledSearchAgent(
+                seed=4 * seed + seat,
+                samples=samples,
+                limits=limits,
+                use_auction_weights=name == "weighted",
+            )
+        agents.append(TimedAgent(agent))
+
+    play_deal(game, tuple(agents))
     for seat, agent in enumerate(agents):
-        timings[seat % 2 == weighted_team].extend(agent.seconds)
+        timings[seat % 2 == first_team].extend(agent.seconds)
 
     return game.results[-1]
 
@@ -60,6 +69,9 @@ def main():
     """Runs both seat assignments per seed and reports a paired bootstrap interval."""
 
     parser = argparse.ArgumentParser(description=__doc__)
+    policies = ("weighted", "sampled", "ridge", "rule")
+    parser.add_argument("--first", choices=policies, default="weighted")
+    parser.add_argument("--second", choices=policies, default="sampled")
     parser.add_argument("--pairs", type=int, default=40)
     parser.add_argument("--seed", type=int, default=3106)
     parser.add_argument("--samples", type=int, default=10)
@@ -72,15 +84,26 @@ def main():
     # Step 1: swap policies on identical deals with identical per-seat RNG seeds.
     limits = SearchLimits(depth=args.depth, max_nodes=args.nodes)
     timings = {True: [], False: []}
+    contracts = {True: [], False: []}
     pair_margins = []
     leg_margins = []
+    matchup = (args.first, args.second)
+
     for seed in range(args.seed, args.seed + args.pairs):
-        first = run_leg(seed, 0, args.samples, limits, timings)
-        second = run_leg(seed, 1, args.samples, limits, timings)
-        if (first.deal_id, first.bidder, first.bid, first.trump) != (
-            second.deal_id, second.bidder, second.bid, second.trump
+        first = run_leg(seed, 0, matchup, args.samples, limits, timings)
+        second = run_leg(seed, 1, matchup, args.samples, limits, timings)
+
+        if first.deal_id != second.deal_id:
+            raise RuntimeError(f"Deal diverged within pair for seed {seed}")
+
+        if "ridge" not in matchup and (first.bidder, first.bid, first.trump) != (
+            second.bidder, second.bid, second.trump
         ):
-            raise RuntimeError(f"Deal or contract diverged within pair for seed {seed}")
+            raise RuntimeError(f"Contract diverged within pair for seed {seed}")
+
+        for result, first_team in ((first, 0), (second, 1)):
+            first_policy_bid = result.bidder % 2 == first_team
+            contracts[first_policy_bid].append(result.contract_made)
 
         first_margin = first.score_changes[0] - first.score_changes[1]
         second_margin = second.score_changes[1] - second.score_changes[0]
@@ -98,16 +121,24 @@ def main():
     # Step 3: report scores per deal and timing per card-play decision.
     print(f"Seed {args.seed} | {args.pairs} pairs ({2 * args.pairs} deals)")
     print(f"{args.samples} samples, depth {args.depth}, {args.nodes} nodes per sample")
-    print(f"Weighted minus uniform: {mean(pair_margins):+.3f} points/deal")
+    print(f"{args.first} minus {args.second}: {mean(pair_margins):+.3f} points/deal")
     print(f"95% paired bootstrap CI: [{lower:+.3f}, {upper:+.3f}]")
     print(
-        "Weighted deal wins/ties/losses: "
+        f"{args.first} deal wins/ties/losses: "
         f"{sum(m > 0 for m in leg_margins)}/"
         f"{sum(m == 0 for m in leg_margins)}/"
         f"{sum(m < 0 for m in leg_margins)}"
     )
-    print(f"Mean decision time, weighted: {1000 * mean(timings[True]):.2f} ms")
-    print(f"Mean decision time, uniform: {1000 * mean(timings[False]):.2f} ms")
+    print(f"Mean decision time, {args.first}: {1000 * mean(timings[True]):.2f} ms")
+    print(f"Mean decision time, {args.second}: {1000 * mean(timings[False]):.2f} ms")
+    for name, outcomes in (
+        (args.first, contracts[True]),
+        (args.second, contracts[False]),
+    ):
+        if outcomes:
+            print(f"Contracts made, {name}: {sum(outcomes)}/{len(outcomes)}")
+        else:
+            print(f"Contracts made, {name}: no contracts won in the auction")
 
 
 if __name__ == "__main__":

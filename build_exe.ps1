@@ -16,6 +16,7 @@ try {
 
     $buildArguments = @(
         "--noconfirm", "--onefile", "--windowed", "--noupx",
+        "--collect-data", "tarneebot.agents",
         "--name", "Tarneebot",
         "--distpath", (Join-Path $projectDirectory "dist"),
         "--workpath", (Join-Path $projectDirectory "build\exe"),

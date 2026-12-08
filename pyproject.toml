@@ -17,3 +17,6 @@ tarneebot-gui = "tarneebot.ui.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["tarneebot*"]
+
+[tool.setuptools.package-data]
+"tarneebot.agents" = ["ridge_model.json"]
