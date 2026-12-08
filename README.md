@@ -109,8 +109,36 @@ a mean absolute error of 1.185 tricks, compared with 1.361 for the rule-based
 estimator. Predictions were within one trick 52.5% of the time for ridge
 regression and 46.5% for the rule-based estimator.
 
-NumPy is only needed for this evaluation script. In-game bidding still uses the
-rule-based estimator.
+NumPy is needed to evaluate or refit the ridge model. The `ridge` agent uses
+the bundled model for bidding and trump selection and shares its card-play
+policy with `rule`. The `weighted` agent uses the same search as `sampled`
+and weights hidden-hand samples by the observed auction.
+
+Refit the bundled bidding model:
+
+```bash
+python -m tarneebot.experiments.train_bidding --export tarneebot/agents/ridge_model.json
+```
+
+Try the optional agents in the GUI:
+
+```bash
+python -m tarneebot gui --ai ridge
+python -m tarneebot gui --ai weighted
+```
+
+Run paired comparisons:
+
+```bash
+python -m tarneebot.experiments.compare_sampling
+python -m tarneebot.experiments.compare_sampling --first sampled --second rule
+python -m tarneebot.experiments.compare_sampling --first ridge --second rule
+```
+
+Each command plays 40 seeded deals twice, swapping the partnerships between
+legs. The script reports score difference per deal, a 95% paired bootstrap
+confidence interval, deal wins, contract success, and mean card-play decision
+time. Use `--pairs 2 --samples 2` for a quick check.
 
 ## Windows
 
@@ -144,12 +172,16 @@ tarneebot/
     engine.py      Game: the state machine for one set
   agents/        players; each sees only its own Observation
     random_agent.py, rule_agent.py, human_agent.py
-    sampled_agent.py   search player: hidden-hand sampler + alpha-beta solver
+    sampled_agent.py     uniform and auction-weighted search
+    bidding_features.py  shared hand and trump features
+    ridge_agent.py       learned bidding with rule-based card play
+    ridge_model.json     bundled ridge model
   experiments/   headless runs and data
-    simulate.py    deals and matches between agents
-    logs.py        JSON records and verified replay
-    dataset.py     bidding dataset generation
-    train_bidding.py   ridge regression evaluation (needs numpy)
+    simulate.py          deals and matches between agents
+    logs.py              JSON records and verified replay
+    dataset.py           bidding dataset generation
+    train_bidding.py     ridge evaluation and model export (needs NumPy)
+    compare_sampling.py  paired comparisons of bidding and card-play policies
   ui/            cli.py, gui.py, gui_session.py
 tests/           mirrors tarneebot/: game/, agents/, experiments/, ui/
 ```
