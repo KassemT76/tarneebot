@@ -1,3 +1,12 @@
+# =============================================================================
+#  test_search.py  |  Tests for the alpha-beta solver
+# -----------------------------------------------------------------------------
+#  What lives here: checks the solver against brute-force minimax on small endgames,
+#                   and checks its budgets, depth limit and determinism.
+#  Who uses it:     python -m unittest.
+#  Why separate:    the solver must be exactly right before sampling builds on it.
+# =============================================================================
+
 from functools import lru_cache
 import pickle
 import unittest
@@ -8,6 +17,9 @@ from tests.helpers import late_game
 
 @lru_cache(maxsize=None)
 def exhaustive_value(position, root_team):
+    # Computes a position's exact value by trying every line of play (no pruning),
+    # as a reference answer for the solver.
+
     if position.terminal:
         bidder_team = position.bidder % 2
         scores = [0, 0]
@@ -21,11 +33,15 @@ def exhaustive_value(position, root_team):
     return max(values) if position.current_player % 2 == root_team else min(values)
 
 
+# Tests for AlphaBetaSolver and SearchState.
 class SearchTests(unittest.TestCase):
     def tearDown(self):
+        # Clears the cache of exhaustive_value between tests.
         exhaustive_value.cache_clear()
 
     def test_alpha_beta_matches_exhaustive_minimax_for_every_candidate(self):
+        # Checks alpha-beta gives the same value as brute force for every legal card.
+
         cutoffs = 0
         for seed in range(16):
             with self.subTest(seed=seed):
@@ -43,6 +59,8 @@ class SearchTests(unittest.TestCase):
         self.assertGreater(cutoffs, 0)
 
     def test_team_turns_follow_trick_winner_instead_of_alternating(self):
+        # Checks the side to move follows the trick winner, not simple alternation.
+
         found_consecutive_team = False
         game = late_game(7, tricks=0)
         while not game.is_deal_over():
@@ -61,6 +79,8 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(next_position.terminal)
 
     def test_node_budget_keeps_all_root_moves_and_does_not_mutate(self):
+        # Checks a tiny node budget still scores every card and leaves the position unchanged.
+
         position = position_from_game(late_game(42, tricks=0))
         before = pickle.dumps(position)
         result = AlphaBetaSolver().solve(position, SearchLimits(None, 1))
@@ -72,6 +92,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(before, pickle.dumps(position))
 
     def test_depth_limit_and_determinism(self):
+        # Checks the depth limit is respected and the same search gives the same answer.
+
         position = position_from_game(late_game(4, tricks=0))
         limits = SearchLimits(2, 10000)
         result = AlphaBetaSolver().solve(position, limits)
@@ -80,6 +102,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result, AlphaBetaSolver().solve(position, limits))
 
     def test_time_budget_returns_a_legal_fallback(self):
+        # Checks a tiny time budget still returns a legal card.
+
         position = position_from_game(late_game(4, tricks=0))
         result = AlphaBetaSolver().solve(position, SearchLimits(None, 1000000, 1e-12))
         self.assertIn(result.best_card, position.legal_cards())
@@ -87,6 +111,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result.stopped_reason, "time")
 
     def test_terminal_position_has_no_move(self):
+        # Checks a finished deal returns no best card and its final value.
+
         position = position_from_game(late_game(4, tricks=12))
         while not position.terminal:
             position = position.play(position.legal_cards()[0])
@@ -96,6 +122,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result.value, exhaustive_value(position, position.current_player % 2))
 
     def test_invalid_search_limits(self):
+        # Checks invalid depth, node or time limits are rejected.
+
         for kwargs in ({"depth": 0}, {"depth": True}, {"max_nodes": 0},
                        {"time_seconds": -1}, {"time_seconds": float("nan")}):
             with self.assertRaises(ValueError):

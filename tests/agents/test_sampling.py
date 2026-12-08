@@ -1,3 +1,12 @@
+# =============================================================================
+#  test_sampling.py  |  Tests for hidden-hand sampling and the sampled agent
+# -----------------------------------------------------------------------------
+#  What lives here: checks that sampled deals respect every known fact, that sampling
+#                   is truly uniform, and that SampledSearchAgent is reproducible.
+#  Who uses it:     python -m unittest.
+#  Why separate:    a biased or impossible sample would quietly weaken the search agent.
+# =============================================================================
+
 from dataclasses import replace
 from itertools import permutations
 from math import factorial
@@ -14,8 +23,11 @@ from tarneebot.agents.sampled_agent import SearchLimits
 from tests.helpers import late_game
 
 
+# Tests for known_voids, UniformSampler and SampledSearchAgent.
 class SamplingTests(unittest.TestCase):
     def test_unrestricted_count_and_seed_reproduction(self):
+        # Checks the count of possible deals and that a seed repeats the same samples.
+
         game = Game(42)
         start_contract(game, 1, 13, Suit.SPADES)
         observation = game.observation_for(1)
@@ -30,6 +42,8 @@ class SamplingTests(unittest.TestCase):
             self.assertEqual(tuple(map(len, a.hands)), (13,) * 4)
 
     def test_samples_respect_voids_capacities_and_card_history(self):
+        # Checks samples respect shown voids, hand sizes and the cards already played.
+
         game = late_game(18, tricks=8, partial=2)
         observation = game.observation_for(game.current_player)
         sampler = UniformSampler(observation)
@@ -48,6 +62,8 @@ class SamplingTests(unittest.TestCase):
                 self.assertFalse(any(c.suit in voids[seat] for c in hand))
 
     def test_winning_bid_restricts_original_trump_count(self):
+        # Checks the bidder is never given more than bid - 1 trumps in total.
+
         # Observe as a defender, so the bidder's hand is unknown.
         game = Game(14)
         trump = eligible_suits(game.hands[1], 7)[0]
@@ -69,6 +85,8 @@ class SamplingTests(unittest.TestCase):
             self.assertLessEqual(used + sum(c.suit == late.trump for c in sample.hands[late.bidder]), late.bid - 1)
 
     def test_uniformity_against_enumerated_one_trick_deals(self):
+        # Checks sampling frequencies match an exact count of every possible deal.
+
         for seed in range(100):
             game = late_game(seed, tricks=12)
             observation = game.observation_for(game.current_player)
@@ -102,6 +120,8 @@ class SamplingTests(unittest.TestCase):
             self.assertLess(abs(count - expected), expected * 0.15)
 
     def test_impossible_observation_fails_without_rejection_loop(self):
+        # Checks an impossible observation fails at once instead of looping forever.
+
         game = late_game(42)
         observation = game.observation_for(game.current_player)
         with self.assertRaises(ValueError):
@@ -110,6 +130,8 @@ class SamplingTests(unittest.TestCase):
             UniformSampler(Game().observation_for(1))
 
     def test_same_observation_produces_same_agent_search(self):
+        # Checks the same observation and seed give the same search and card.
+
         game = late_game(8)
         observation = game.observation_for(game.current_player)
         limits = SearchLimits(None, 10000)
@@ -123,6 +145,8 @@ class SamplingTests(unittest.TestCase):
         self.assertEqual(set(a.last_stats["mean_values"]), {str(a.card) for a in observation.legal_actions})
 
     def test_sampled_agents_complete_a_deal(self):
+        # Checks SampledSearchAgents can play a whole deal.
+
         from tarneebot.experiments.simulate import run_simulation
         record = run_simulation(("sampled",) * 4, seed=9, samples=2, limits=SearchLimits(2, 300))
         self.assertEqual(record["status"], "complete")
