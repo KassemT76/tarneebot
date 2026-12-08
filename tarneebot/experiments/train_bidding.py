@@ -1,8 +1,14 @@
-"""Grouped 5-fold evaluation of ridge regression against RuleAgent's trick estimate.
-
-Run from the repository root: python -m tarneebot.experiments.train_bidding
-Needs numpy, unlike the rest of the package.
-"""
+# =============================================================================
+#  train_bidding.py  |  Learning to estimate tricks from a hand
+# -----------------------------------------------------------------------------
+#  What lives here: a grouped 5-fold evaluation of ridge regression against
+#                   RuleAgent's hand-written trick estimate, on the bidding CSV.
+#  Who uses it:     run by hand, from the repository root:
+#                       python -m tarneebot.experiments.train_bidding
+#  Why separate:    the only file that needs numpy; the rest of the package
+#                   uses the standard library only. The model is evaluated
+#                   here but not yet saved or used by any agent.
+# =============================================================================
 
 import argparse
 import csv
@@ -16,6 +22,23 @@ from ..game.cards import Card, Suit
 
 
 def load_dataset(csv_path):
+    """
+    Loads the bidding CSV as numpy arrays, plus RuleAgent's guess for every row.
+
+    Parameters
+    ----------
+    csv_path : Path
+        The CSV made by dataset.py. Its .metadata.json must sit next to it.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        (features, targets, folds, baseline_predictions), one row per CSV row.
+        Features are four 0/1 columns for the trump suit, then the numeric
+        hand features named in the metadata.
+    """
+
+    # Step 1: read the metadata to learn which columns are features.
     metadata_path = csv_path.with_suffix(".metadata.json")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     numeric_columns = [
@@ -25,6 +48,7 @@ def load_dataset(csv_path):
     with csv_path.open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
 
+    # Step 2: build the inputs, the target, the fold and the baseline guess per row.
     baseline = RuleAgent()
     features, targets, folds, baseline_predictions = [], [], [], []
 
@@ -32,6 +56,7 @@ def load_dataset(csv_path):
         trump = Suit(row["proposed_trump"])
         hand = tuple(Card.parse(card) for card in row["hand"].split())
 
+        # The trump suit becomes four 0/1 columns (one-hot encoding).
         suit_features = [float(trump == suit) for suit in Suit]
         numeric_features = [float(row[name]) for name in numeric_columns]
 
@@ -47,6 +72,10 @@ def load_dataset(csv_path):
 
 
 def predict_ridge(train_x, train_y, test_x, alpha):
+    # Fits ridge regression (linear regression with a penalty on large weights)
+    # on the training rows and predicts tricks for the test rows, clipped to 0..13.
+
+    # Step 1: standardize each feature using the training rows only.
     mean = train_x.mean(axis=0)
     scale = train_x.std(axis=0)
     scale[scale == 0] = 1.0
@@ -54,6 +83,7 @@ def predict_ridge(train_x, train_y, test_x, alpha):
     train_scaled = (train_x - mean) / scale
     test_scaled = (test_x - mean) / scale
 
+    # Step 2: solve (X^T X + alpha * I) w = X^T (y - mean(y)) for the weights w.
     intercept = train_y.mean()
     penalty = alpha * np.eye(train_scaled.shape[1])
     coefficients = np.linalg.solve(
@@ -65,26 +95,51 @@ def predict_ridge(train_x, train_y, test_x, alpha):
 
 
 def report(name, targets, predictions):
+    # Prints the mean absolute error and how often a prediction is within one trick.
+
     errors = np.abs(targets - predictions)
     print(f"{name:<18} MAE: {errors.mean():.3f} tricks")
     print(f"{'':18} Within one trick: {(errors <= 1).mean():.1%}")
 
 
 def main():
+    """
+    Runs the cross-validation and prints both models' results.
+
+    Command-line options
+    --------------------
+    --csv PATH
+        The dataset (default data/week2_bidding.csv).
+    --alpha NUMBER
+        Ridge penalty strength (default 10).
+
+    Notes
+    -----
+    Each fold is held out once: the model trains on the other four folds and
+    predicts the held-out one. Since every row from one base deal shares a fold,
+    the model is never tested on a deal it trained on. RuleAgent needs no
+    training, so its estimate is compared on the same rows.
+    """
+
+    # Step 1: read the options.
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--csv", type=Path, default=Path("data/week2_bidding.csv")
     )
     parser.add_argument("--alpha", type=float, default=10.0)
     args = parser.parse_args()
+
     if not np.isfinite(args.alpha) or args.alpha <= 0:
         parser.error("--alpha must be a positive finite number")
 
+    # Step 2: load the data.
     features, targets, folds, baseline = load_dataset(args.csv)
     unique_folds = np.unique(folds)
+
     if len(unique_folds) < 2:
         parser.error("the dataset must contain at least two populated folds")
 
+    # Step 3: hold out each fold in turn and predict it.
     predictions = np.empty_like(targets)
 
     for fold in unique_folds:
@@ -96,6 +151,7 @@ def main():
         )
         print(f"Fold {fold}: {train.sum()} training rows, {test.sum()} held-out rows")
 
+    # Step 4: compare the two models on all held-out predictions.
     print(f"\nResults across {len(targets)} held-out predictions")
     report("Rule-based", targets, baseline)
     report("Ridge regression", targets, predictions)
