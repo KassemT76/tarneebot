@@ -1,4 +1,13 @@
-"""A small Tkinter card table. Run with python -m tarneebot gui."""
+# =============================================================================
+#  gui.py  |  The desktop card table (Tkinter)
+# -----------------------------------------------------------------------------
+#  What lives here: TarneebApp, the window: it draws the table, the player's
+#                   hand and the side panel, takes clicks, and runs AI moves on
+#                   a background thread. Also smoke_test() and main().
+#  Who uses it:     `python -m tarneebot gui`, launch_gui.py (the Windows exe).
+#  Why separate:    only drawing and input live here; the game logic the
+#                   window drives is in gui_session.py, which needs no screen.
+# =============================================================================
 
 import argparse
 from pathlib import Path
@@ -15,18 +24,67 @@ from ..game.engine import IllegalAction
 from .gui_session import GuiSession, Settings
 from ..game.state import AcceptDeal, Bid, ChooseTrump, Phase, PlayCard, RequestRedeal, Pass
 
+# Colours for the table: green felt, cream panels, dark ink, gold highlights.
 FELT = "#164b3c"
 CREAM = "#f5f2e9"
 INK = "#18382d"
 GOLD = "#f0ce7a"
-SYMBOLS = {Suit.CLUBS: "\u2663", Suit.DIAMONDS: "\u2666",
-           Suit.HEARTS: "\u2665", Suit.SPADES: "\u2660"}
+
+# Suit symbols and full names shown on cards and buttons.
+SYMBOLS = {Suit.CLUBS: "♣", Suit.DIAMONDS: "♦",
+           Suit.HEARTS: "♥", Suit.SPADES: "♠"}
 SUIT_NAMES = {Suit.CLUBS: "Clubs", Suit.DIAMONDS: "Diamonds",
               Suit.HEARTS: "Hearts", Suit.SPADES: "Spades"}
 
 
 class TarneebApp:
+    """
+    The Tarneebot window: one human seat against three AI players.
+
+    A timer (_tick, every 80 ms) checks for finished AI moves and starts the
+    next one. AI players think on a background thread so the window never
+    freezes; their answers come back through a queue and are applied on the
+    main thread, because Tkinter may only be used from there.
+
+    Attributes
+    ----------
+    root : tk.Tk
+        The main window.
+    session : GuiSession
+        The current match (game, agents and set tally).
+    queue : Queue
+        Finished AI moves sent back by worker threads.
+    generation : int
+        Increases with every new match or close. A worker's answer carries the
+        generation it started in, and stale answers are ignored.
+    inflight : bool
+        True while an AI worker is thinking.
+    failure : str or None
+        Error message that pauses the game until a new match starts.
+    hold_until : float
+        Time until which a finished trick stays on the table.
+    next_ai_at : float
+        Earliest time the next AI move may start (a short pause between moves).
+    display_trick : tuple of PlayedCard or None
+        A just-finished trick being shown during the hold.
+    """
+
     def __init__(self, root: tk.Tk, settings: Settings = Settings(), auto_start: bool = True):
+        """
+        Builds the window, starts the first match, and (optionally) the timer.
+
+        Parameters
+        ----------
+        root : tk.Tk
+            The main window to fill.
+        settings : Settings
+            Seat, AI type and seeds for the first match.
+        auto_start : bool
+            Start the AI timer. The smoke test and GUI tests pass False and drive
+            the game themselves.
+        """
+
+        # Step 1: set up the main window.
         self.root = root
         root.title("Tarneebot")
         root.geometry("1240x840")
@@ -34,6 +92,8 @@ class TarneebApp:
         root.configure(bg=FELT)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self._callback_error
+
+        # Step 2: state used to coordinate AI turns and trick animations.
         self.queue = Queue()
         self.generation = 0
         self.inflight = False
@@ -43,80 +103,114 @@ class TarneebApp:
         self.next_ai_at = 0.0
         self.display_trick = None
         self.poll_id = None
+
+        # Step 3: build the widgets and start the first match.
         self.seat_var = tk.StringVar(value=str(settings.human_seat))
         self.ai_var = tk.StringVar(value=settings.ai)
         self._make_widgets()
         self.new_match(settings)
+
         if auto_start:
             self.poll_id = root.after(100, self._tick)
 
     def _make_widgets(self):
+        """
+        Creates every widget: the header with scores, the table canvas, and the
+        side panel with the match setup, phase text, action buttons and history.
+        """
+
+        # Step 1: button and dropdown styles.
         style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure("TButton", font=("Segoe UI", 10), padding=(9, 7))
         style.configure("Accent.TButton", background="#275e48", foreground="white")
         style.map("Accent.TButton", background=[("active", "#357a5d")])
         style.configure("TCombobox", padding=4)
+
+        # Step 2: header bar with the title on the left and the scores on the right.
         header = tk.Frame(self.root, bg="#102f26", padx=24, pady=16)
         header.pack(fill="x")
+
         title = tk.Frame(header, bg="#102f26")
         title.pack(side="left")
         tk.Label(title, text="Tarneebot", fg=CREAM, bg="#102f26",
                  font=("Segoe UI", 24, "bold")).pack(anchor="w")
         tk.Label(title, text="Two teams. A set is first to 41. Win the most sets.", fg="#b7ccbc",
                  bg="#102f26", font=("Segoe UI", 10)).pack(anchor="w")
+
         self.score_label = tk.Label(header, fg=CREAM, bg="#102f26",
                                     font=("Segoe UI", 14, "bold"), justify="right")
         self.score_label.pack(side="right")
+
+        # Step 3: the table canvas, redrawn whenever the window is resized.
         body = tk.Frame(self.root, bg=FELT)
         body.pack(fill="both", expand=True)
+
         self.canvas = tk.Canvas(body, bg=FELT, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda event: self._draw_table())
+
+        # Step 4: side panel, starting with the match setup form.
         sidebar = tk.Frame(body, bg=CREAM, width=300, padx=14, pady=12)
         sidebar.pack(side="right", fill="y")
         sidebar.pack_propagate(False)
+
         tk.Label(sidebar, text="MATCH SETUP", font=("Segoe UI", 10, "bold"),
                  bg=CREAM, fg=INK).pack(anchor="w", pady=(0, 8))
+
         form = tk.Frame(sidebar, bg=CREAM)
         form.pack(fill="x")
+
         for row, label in enumerate(("Your seat", "AI players")):
             tk.Label(form, text=label, bg=CREAM, fg=INK, font=("Segoe UI", 10)).grid(
                 row=row, column=0, sticky="w", padx=(0, 10), pady=3)
+
         ttk.Combobox(form, textvariable=self.seat_var, values=("0", "1", "2", "3"),
                      state="readonly", width=11).grid(row=0, column=1, sticky="ew")
         ttk.Combobox(form, textvariable=self.ai_var, values=("rule", "random", "sampled"),
                      state="readonly", width=11).grid(row=1, column=1, sticky="ew")
         form.columnconfigure(1, weight=1)
+
         ttk.Button(sidebar, text="New match (fresh cards)", style="Accent.TButton",
                    command=self._new_from_form).pack(fill="x", pady=(10, 2))
+
         # Shown so a match can be replayed exactly with: python -m tarneebot gui --seed N
         self.seed_label = tk.Label(sidebar, bg=CREAM, fg="#7a8a7f", font=("Segoe UI", 8), anchor="w")
         self.seed_label.pack(fill="x", pady=(0, 10))
         ttk.Separator(sidebar).pack(fill="x", pady=(0, 13))
+
+        # Step 5: phase title, status text, and the area for action buttons.
         self.phase_label = tk.Label(sidebar, bg=CREAM, fg=INK,
                                      font=("Segoe UI", 13, "bold"), anchor="w")
         self.phase_label.pack(fill="x")
+
         self.status_label = tk.Label(sidebar, bg=CREAM, fg="#526458", font=("Segoe UI", 10),
                                       wraplength=268, justify="left", anchor="nw", height=4)
         self.status_label.pack(fill="x", pady=(6, 4))
+
         self.controls = tk.Frame(sidebar, bg=CREAM)
         self.controls.pack(fill="x", pady=(0, 12))
         for column in range(3):
             self.controls.columnconfigure(column, weight=1)
+
+        # Step 6: bottom buttons, then the play history filling the space between.
         # Pack the bottom buttons first so a small window shrinks the history, not them.
         buttons = tk.Frame(sidebar, bg=CREAM)
         buttons.pack(side="bottom", fill="x")
         ttk.Button(buttons, text="Save replay", command=self.save_replay).pack(side="left", expand=True, fill="x")
         ttk.Button(buttons, text="Rules", command=self.show_rules).pack(side="right", padx=(6, 0))
+
         tk.Label(sidebar, text="LATEST PLAYS", bg=CREAM, fg=INK,
                  font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(4, 6))
+
         self.history = tk.Text(sidebar, height=8, width=25, bg="#e9e9df", fg=INK, relief="flat",
                                font=("Segoe UI", 9), padx=8, pady=8, wrap="word", state="disabled",
                                takefocus=False)
         self.history.pack(fill="both", expand=True, pady=(0, 10))
 
     def new_match(self, settings: Settings):
+        # Starts a fresh match with these settings and resets the table.
+
         # Old worker results must not be applied to a newly started match.
         self.generation += 1
         self.session = GuiSession(settings)
@@ -128,6 +222,8 @@ class TarneebApp:
         self._render()
 
     def _new_from_form(self):
+        # Starts a new match from the seat and AI chosen in the side panel.
+
         try:
             # No seed: every New match click shuffles fresh cards.
             self.new_match(Settings(human_seat=int(self.seat_var.get()), ai=self.ai_var.get()))
@@ -135,46 +231,92 @@ class TarneebApp:
             messagebox.showerror("Check match setup", str(error), parent=self.root)
 
     def _tick(self):
+        """
+        Runs every 80 ms: applies finished AI moves, ends trick holds, and starts
+        the next AI move when it is an AI's turn.
+
+        Notes
+        -----
+        Only one AI thinks at a time (`inflight`). Each worker thread gets just
+        the agent and a detached Observation, never Tkinter or the engine, and
+        puts (generation, player, action, error) on the queue. Answers from an
+        older generation (a match that has since been replaced) are dropped.
+        """
+
         if self.closed:
             return
+
+        # Step 1: apply any AI moves that have finished.
         while True:
             try:
                 generation, player, action, error = self.queue.get_nowait()
             except Empty:
                 break
+
             if generation != self.generation:
                 continue
+
             self.inflight = False
+
             if error is not None:
                 self.failure = f"AI stopped: {error}. Start a new match."
                 self._render()
             else:
                 self._apply_action(player, action)
+
+        # Step 2: clear a finished trick from the table once its hold time is over.
         now = time.monotonic()
+
         if self.display_trick and now >= self.hold_until and not self.session.game.is_deal_over():
             self.display_trick = None
             self._render()
+
+        # Step 3: if it is an AI's turn and nothing is in the way, start it thinking.
         if (not self.inflight and not self.failure and not self.session.limit_message()
                 and now >= max(self.hold_until, self.next_ai_at)):
             turn = self.session.ai_turn()
+
             if turn is not None:
                 player, agent, observation = turn
                 generation = self.generation
                 self.inflight = True
+
                 # Only the detached observation goes to the worker, never Tk or the engine.
                 def choose():
+                    # Runs on the worker thread: asks the agent and queues the answer.
                     try:
                         action = agent.choose_action(observation)
                         self.queue.put((generation, player, action, None))
                     except Exception as error:
                         self.queue.put((generation, player, None, str(error)))
+
                 threading.Thread(target=choose, daemon=True).start()
                 self._render()
+
+        # Step 4: run again in 80 ms.
         self.poll_id = self.root.after(80, self._tick)
 
     def _apply_action(self, player, action):
+        """
+        Applies a human or AI action and updates the table.
+
+        Parameters
+        ----------
+        player : int
+            The seat acting.
+        action : Action
+            The action to apply.
+
+        Notes
+        -----
+        When the action completes a trick, the trick stays on the table for
+        0.95 seconds so the player can see it. A new deal clears the table at once.
+        """
+
         game = self.session.game
         old_deal, old_tricks = game.deal_number, len(game.completed_tricks)
+
+        # Step 1: apply it through the session (which also skips forced "keep hand" turns).
         try:
             if player == self.session.settings.human_seat:
                 self.session.apply_human(action)
@@ -184,24 +326,34 @@ class TarneebApp:
             self.failure = str(error)
             self._render()
             return
+
+        # Step 2: short pause before the next AI move, and show a finished trick.
         self.next_ai_at = time.monotonic() + 0.35
+
         if game.deal_number != old_deal:
             self.display_trick = None
             self.hold_until = 0
         elif len(game.completed_tricks) > old_tricks:
             self.display_trick = game.completed_tricks[-1].plays
             self.hold_until = time.monotonic() + 0.95
+
         self._render()
 
     def _human_action(self, action):
+        # Applies a click from the human, unless the game is paused or a trick is on hold.
+
         if self.failure or time.monotonic() < self.hold_until:
             return
+
         if action in self.session.observation().legal_actions:
             self._apply_action(self.session.settings.human_seat, action)
 
     def _next_deal(self):
+        # Starts the next deal of the set (the "Next deal" button).
+
         if self.session.limit_message():
             return
+
         self.session.next_deal()
         self.display_trick = None
         self.hold_until = 0
@@ -209,6 +361,8 @@ class TarneebApp:
         self._render()
 
     def _next_set(self):
+        # Starts the next set at 0-0 (the "Next set" button).
+
         self.session.next_set()
         self.display_trick = None
         self.hold_until = 0
@@ -216,16 +370,23 @@ class TarneebApp:
         self._render()
 
     def _render(self):
+        # Redraws everything: scores, the table, the side panel, and the history.
+
+        # Scores are shown from the human's side: "us" and "them".
         obs = self.session.observation()
         team = obs.player % 2
         self.seed_label.configure(text=f"Match seed {self.session.seed}")
+
         sets = self.session.sets_won()
         self.score_label.configure(text=(
             f"SETS WON   us {sets[team]}  -  them {sets[1 - team]}\n"
             f"Set {self.session.set_number}:  us {obs.scores[team]}  -  them {obs.scores[1 - team]}"
             f"     Tricks: {obs.team_tricks[team]} - {obs.team_tricks[1 - team]}"))
+
         self._draw_table()
         self._draw_controls()
+
+        # The history box is read-only, so unlock it briefly to replace its text.
         self.history.configure(state="normal")
         self.history.delete("1.0", "end")
         self.history.insert("end", "\n".join(self.session.history_lines()))
@@ -233,16 +394,27 @@ class TarneebApp:
         self.history.see("end")
 
     def _draw_controls(self):
+        """
+        Fills the side panel with the phase title, instructions, and the buttons
+        for the human's legal actions (cards are clicked on the table instead).
+        """
+
         for widget in self.controls.winfo_children():
             widget.destroy()
+
         obs = self.session.observation()
+
+        # Step 1: paused by an error or a safety limit.
         if self.failure or self.session.limit_message():
             self.phase_label.configure(text="Game paused")
             self.status_label.configure(text=self.failure or self.session.limit_message())
             return
+
+        # Step 2: deal or set finished. Show the result and a button to continue.
         if obs.phase in (Phase.DEAL_OVER, Phase.MATCH_OVER):
             result = self.session.game.results[-1]
             team = obs.player % 2
+
             if obs.phase == Phase.MATCH_OVER:
                 won = self.session.game.match_winner == team
                 sets = self.session.sets_won()
@@ -263,15 +435,21 @@ class TarneebApp:
                 ttk.Button(self.controls, text="Next deal", style="Accent.TButton",
                            command=self._next_deal).grid(row=0, column=0, columnspan=3, sticky="ew")
             return
+
+        # Step 3: a finished trick is on hold; say who won it.
         if time.monotonic() < self.hold_until:
             self.phase_label.configure(text="Trick complete")
             self.status_label.configure(text=f"{self.session.seat_name(obs.completed_tricks[-1].winner)} won the trick and leads next.")
             return
+
+        # Step 4: phase title, and a waiting message if it is someone else's turn.
         titles = {Phase.REDEAL: "Keep this hand?", Phase.AUCTION: "Bidding",
                   Phase.TRUMP: "Choose trump", Phase.PLAY: "Card play"}
         self.phase_label.configure(text=titles[obs.phase])
+
         name = self.session.seat_name
         high = "No bids yet." if obs.bid is None else f"High bid: {name(obs.bidder)} {obs.bid}."
+
         if obs.current_player != obs.player:
             waiting = {Phase.REDEAL: "is deciding whether to redeal",
                        Phase.AUCTION: "is bidding", Phase.TRUMP: "is choosing trump",
@@ -279,8 +457,11 @@ class TarneebApp:
             extra = f"\n{high}" if obs.phase == Phase.AUCTION else ""
             self.status_label.configure(text=f"{name(obs.current_player)} {waiting}...{extra}")
             return
+
+        # Step 5: it is the human's turn. Explain what to do in this phase.
         if obs.phase == Phase.REDEAL:
             self.status_label.configure(text="Your hand has no J, Q, K or A, so you may ask for a redeal. Or keep it and bid.")
+
         elif obs.phase == Phase.AUCTION:
             if Pass() not in obs.legal_actions:
                 text = "The other three passed, so you must take the bid. 7 keeps it even."
@@ -288,16 +469,21 @@ class TarneebApp:
                 text = (f"{high}\nYour turn: bid your team's trick target, or pass "
                         "(passing drops you out of this auction).")
             self.status_label.configure(text=text)
+
         elif obs.phase == Phase.TRUMP:
             note = ""
             if len(obs.legal_actions) < 4:
                 note = "\nMissing suit: holding 7+ of it needs a bid above that count."
             self.status_label.configure(text=f"You won the bid at {obs.bid}. Choose trump.{note}")
+
         else:
+            # Card play has no buttons: the player clicks a card on the table.
             led = SUIT_NAMES[obs.current_trick[0].card.suit] if obs.current_trick else None
             instruction = f"Follow {led} if you can." if led else "You lead this trick."
             self.status_label.configure(text=f"{instruction}\nClick a highlighted card in your hand.")
             return
+
+        # Step 6: one button per legal action (keep/redeal, bids, or trump suits).
         for index, action in enumerate(obs.legal_actions):
             if isinstance(action, Bid):
                 label = str(action.amount)
@@ -305,31 +491,54 @@ class TarneebApp:
                 label = f"{SYMBOLS[action.suit]} {SUIT_NAMES[action.suit]}"
             else:
                 label = {AcceptDeal: "Keep hand", RequestRedeal: "Redeal", Pass: "Pass"}[type(action)]
+
             columns = 2 if obs.phase in (Phase.TRUMP, Phase.REDEAL) else 3
             ttk.Button(self.controls, text=label, command=lambda a=action: self._human_action(a)).grid(
                 row=index // columns, column=index % columns, padx=2, pady=3, sticky="ew")
 
     def _draw_table(self):
+        """
+        Draws the table canvas: the contract line, the three other players with
+        their card backs, the trick in the middle, and the human's hand.
+
+        Notes
+        -----
+        Seats are drawn relative to the human: partner at the top, the next
+        player in turn order on the right and the previous one on the left
+        (play goes counter-clockwise). Only the human's own cards are drawn face
+        up. During card play, legal cards are raised, outlined in gold and
+        clickable; the rest are greyed out.
+        """
+
+        # The canvas can resize before the first match exists.
         if not hasattr(self, "session"):
             return
+
+        # Step 1: clear the canvas and draw the table and the contract line.
         canvas = self.canvas
         canvas.delete("all")
         canvas.configure(cursor="")
+
         obs = self.session.observation()
         width, height = max(700, canvas.winfo_width()), max(600, canvas.winfo_height())
         cx, cy = width / 2, (height - 120) / 2
         canvas.create_oval(35, 106, width - 35, height - 176, fill="#1c5543", outline="#37745a", width=2)
+
         name = self.session.seat_name
         contract = "Bidding" if obs.phase in (Phase.REDEAL, Phase.AUCTION) else "Choosing trump"
         if obs.trump is not None:
             contract = f"Trump {SYMBOLS[obs.trump]} {SUIT_NAMES[obs.trump]}   |   {name(obs.bidder)} bid {obs.bid}"
+
         canvas.create_text(cx, 20, text=f"DEAL {obs.deal_number}   /   {contract}",
                            fill="#d0dfd2", font=("Segoe UI", 10))
+
+        # Step 2: build each seat's label.
         # During bidding, show each seat's latest call next to its name.
         calls = {}
         if obs.phase in (Phase.AUCTION, Phase.TRUMP):
             for entry in obs.auction:
                 calls[entry.player] = "pass" if entry.bid is None else f"bid {entry.bid}"
+
         names = {}
         for relative in range(4):
             seat = (obs.player + relative) % 4
@@ -337,17 +546,22 @@ class TarneebApp:
             if seat == obs.dealer:
                 label += " - dealer"
             names[relative] = label + (f"  [{calls[seat]}]" if seat in calls else "")
+
+        # Step 3: draw the other three players. Whoever's turn it is shows in gold.
         for relative in (1, 2, 3):
             seat = (obs.player + relative) % 4
             active = seat == obs.current_player and not self.display_trick
             color = GOLD if active else "#d3e4d4"
+
             if relative == 2:
+                # Partner, across the top, with a fanned row of card backs.
                 canvas.create_text(cx, 53, text=f"{names[relative]}  /  {obs.remaining_counts[seat]} cards",
                                    fill=color, font=("Segoe UI", 11, "bold"))
                 start = cx - (obs.remaining_counts[seat] * 12 + 20) / 2
                 for index in range(obs.remaining_counts[seat]):
                     self._draw_back(start + index * 12, 70, 27, 39)
             else:
+                # Opponents on the left and right, with a small stack of card backs.
                 left = relative == 3  # play goes counter-clockwise: next seat is on the right
                 x = 24 if left else width - 24
                 canvas.create_text(x, cy - 51, text=names[relative], fill=color,
@@ -357,9 +571,12 @@ class TarneebApp:
                 back_x = 28 if left else width - 82
                 for index in range(min(4, obs.remaining_counts[seat])):
                     self._draw_back(back_x + index * 6, cy - 10, 35, 49)
+
+        # Step 4: the middle of the table: the trick's cards, or a phase message.
         plays = self.display_trick or obs.current_trick
         positions = {0: (cx - 32, cy + 28), 1: (cx + 48, cy - 39),
                      2: (cx - 32, cy - 106), 3: (cx - 112, cy - 39)}
+
         if plays:
             for play in plays:
                 x, y = positions[(play.player - obs.player) % 4]
@@ -376,41 +593,57 @@ class TarneebApp:
                 sub = f"{name(obs.current_player)} to lead. Follow suit if you can."
             else:
                 title, sub = ("SET OVER", "") if obs.phase == Phase.MATCH_OVER else ("DEAL OVER", "")
+
             canvas.create_text(cx, cy - 12, text=title, fill="#cce0cd", font=("Segoe UI", 13, "bold"))
             canvas.create_text(cx, cy + 14, text=sub, fill="#9bc1a6", font=("Segoe UI", 10))
+
+        # Step 5: the human's hand along the bottom.
         active = obs.current_player == obs.player and not self.display_trick
         canvas.create_text(cx, height - 151, text=f"{names[0]}   /   {len(obs.hand)} cards",
                            fill=GOLD if active else "#d3e4d4", font=("Segoe UI", 11, "bold"))
+
         count = len(obs.hand)
         if count:
+            # Spread the cards to fit the window width.
             card_width, card_height = 58, 88
             step = min(65, (width - 48 - card_width) / max(1, count - 1))
             start = (width - (card_width + step * (count - 1))) / 2
+
+            # Cards are clickable only on the human's turn in card play, outside a trick hold.
             playing = obs.phase == Phase.PLAY
             enabled = active and playing and time.monotonic() >= self.hold_until and not self.failure
+
             for index, card in enumerate(obs.hand):
                 legal = enabled and PlayCard(card) in obs.legal_actions
                 y = height - 127 - (9 if legal else 0)
                 tag = f"hand_card_{index}"
                 self._draw_card(card, start + index * step, y, card_width, card_height,
                                 tag=tag, highlighted=legal, dimmed=playing and enabled and not legal)
+
                 if legal:
                     canvas.tag_bind(tag, "<Button-1>", lambda event, c=card: self._human_action(PlayCard(c)))
                     canvas.tag_bind(tag, "<Enter>", lambda event: canvas.configure(cursor="hand2"))
                     canvas.tag_bind(tag, "<Leave>", lambda event: canvas.configure(cursor=""))
+
+        # Step 6: a hint line at the very bottom.
         hint = "Highlighted cards are legal to play." if active and obs.phase == Phase.PLAY else "Your cards stay visible; other hands stay hidden."
         canvas.create_text(cx, height - 17, text=hint, fill="#b6cfbb", font=("Segoe UI", 9))
 
     def _draw_back(self, x, y, width, height):
+        # Draws a face-down card at (x, y).
         self.canvas.create_rectangle(x, y, x + width, y + height, fill="#2d6381", outline="#d3e0d9")
         self.canvas.create_rectangle(x + 4, y + 4, x + width - 4, y + height - 4, outline="#8eb2be")
 
     def _draw_card(self, card, x, y, width, height, tag="", highlighted=False, dimmed=False):
+        # Draws a face-up card at (x, y): red for hearts and diamonds, gold border
+        # when highlighted, greyed when dimmed. `tag` lets clicks be bound to it.
+
         color = "#b9423b" if card.suit in (Suit.HEARTS, Suit.DIAMONDS) else "#193b32"
         fill = "#d3ddd4" if dimmed else "#fffdf5"
         border = GOLD if highlighted else "#c4cdbd"
         rank = RANK_NAMES.get(card.rank, str(card.rank))
         symbol = SYMBOLS[card.suit]
+
         self.canvas.create_rectangle(x, y, x + width, y + height, fill=fill,
                                      outline=border, width=3 if highlighted else 1, tags=tag)
         self.canvas.create_text(x + 8, y + 5, text=rank, fill=color, anchor="nw",
@@ -421,9 +654,12 @@ class TarneebApp:
                                 anchor="se", font=("Segoe UI Symbol", 20), tags=tag)
 
     def save_replay(self):
+        # Asks where to save, then writes the match's replay log as JSON.
+
         path = filedialog.asksaveasfilename(parent=self.root, title="Save match replay",
                                            defaultextension=".json", filetypes=[("Replay log", "*.json")],
                                            initialfile="tarneebot-replay.json")
+
         if path:
             try:
                 write_json(path, self.session.replay_record())
@@ -431,6 +667,7 @@ class TarneebApp:
                 messagebox.showerror("Could not save replay", str(error), parent=self.root)
 
     def show_rules(self):
+        # Shows a summary of the house rules in a pop-up (see docs/rules.md for the full rules).
         messagebox.showinfo("Tarneeb rules",
             "You and the opposite seat are partners. Everything goes counter-clockwise.\n\n"
             "Dealing: the first dealer is random. The dealer deals 4-4-4-1, starting with the player "
@@ -447,48 +684,84 @@ class TarneebApp:
             "Before bidding, a hand with no J/Q/K/A can request a redeal.", parent=self.root)
 
     def _callback_error(self, error_type, error, traceback):
+        # Pauses the game and shows a message if any Tkinter callback crashes.
         self.failure = f"Game paused: {error}. Start a new match."
         messagebox.showerror("Tarneebot", self.failure, parent=self.root)
 
     def close(self):
+        # Stops the timer, ignores any AI still thinking, and closes the window.
+
         self.closed = True
         self.generation += 1
+
         if self.poll_id is not None:
             self.root.after_cancel(self.poll_id)
+
         self.root.destroy()
 
 
 def smoke_test(settings: Settings, output: Path) -> int:
-    """Exercise Tk rendering and a whole deal in the actual packaged program."""
+    """
+    Plays one whole deal inside a real (hidden) window to check the GUI works.
+
+    Parameters
+    ----------
+    settings : Settings
+        Match settings. The human's seat is played by a RuleAgent.
+    output : Path
+        Where to write a small JSON report ("ok" or the error).
+
+    Returns
+    -------
+    int
+        0 if the deal finished, 1 on any error.
+
+    Notes
+    -----
+    Used to check the packaged Windows exe: `Tarneebot.exe --smoke-test report.json`.
+    The table is redrawn after every action, so drawing bugs show up too.
+    """
+
     root = None
+
     try:
+        # Step 1: open a hidden window without the AI timer.
         root = tk.Tk()
         root.withdraw()
         app = TarneebApp(root, settings, auto_start=False)
         baseline = RuleAgent()
         phases = set()
         steps = 0
+
+        # Step 2: play the deal, redrawing after every action.
         while not app.session.game.is_deal_over():
             game = app.session.game
             phases.add(game.phase.value)
             player = game.current_player
+
             agent = baseline if player == settings.human_seat else app.session.agents[player]
             action = agent.choose_action(game.observation_for(player))
+
             if player == settings.human_seat:
                 app.session.apply_human(action)
             else:
                 app.session.apply_ai(player, action)
+
             game.assert_invariants()
             app._render()
             root.update_idletasks()
+
             steps += 1
             if steps > 5000:
                 raise RuntimeError("Smoke test exceeded its action limit.")
+
+        # Step 3: report success.
         phases.add(app.session.game.phase.value)
         write_json(output, {"status": "ok", "tricks": len(app.session.game.completed_tricks),
                             "phases": sorted(phases), "steps": steps, "tk_version": tk.TkVersion})
         app.close()
         return 0
+
     except Exception as error:
         write_json(output, {"status": "error", "error": repr(error)})
         if root is not None:
@@ -497,6 +770,8 @@ def smoke_test(settings: Settings, output: Path) -> int:
 
 
 def main(argv=None) -> int:
+    # Reads the command-line options and opens the window (or runs the smoke test).
+
     parser = argparse.ArgumentParser(description="Tarneebot desktop game")
     parser.add_argument("--seed", type=int, default=None, help="replay a specific match (default: fresh cards)")
     parser.add_argument("--agent-seed", type=int, default=None)
@@ -504,9 +779,12 @@ def main(argv=None) -> int:
     parser.add_argument("--ai", choices=("rule", "random", "sampled"), default="rule")
     parser.add_argument("--smoke-test", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+
     settings = Settings(arguments.seed, arguments.agent_seed, arguments.human_seat, arguments.ai)
+
     if arguments.smoke_test:
         return smoke_test(settings, arguments.smoke_test)
+
     root = tk.Tk()
     TarneebApp(root, settings)
     root.mainloop()
