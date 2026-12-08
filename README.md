@@ -2,8 +2,6 @@
 
 A local Python Tarneeb simulator and AI agent project for COMP 3106.
 
-The original nested-project README is preserved at [readmenest.md](readmenest.md).
-
 ## Requirements
 
 - Python 3.11 or newer
@@ -45,7 +43,7 @@ sudo pacman -S tk
 ## Run the tests
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest -v
 ```
 
 ## Run from Linux
@@ -102,7 +100,7 @@ Evaluate the bidding model:
 
 ```bash
 python -m pip install numpy
-python train_bidding.py
+python -m tarneebot.experiments.train_bidding
 ```
 
 The script compares ridge regression with the rule-based estimator using five
@@ -121,7 +119,7 @@ Run the GUI or commands in PowerShell with `python` instead of `python3`:
 ```powershell
 python -m tarneebot gui
 python -m tarneebot gui --seed 42
-python -m unittest discover -s tests -v
+python -m unittest -v
 ```
 
 Build the Windows executable:
@@ -137,8 +135,28 @@ Git.
 
 ## Project layout
 
-- `tarneebot/`: cards, rules, engine, agents, search, sampling, CLI, dataset, and GUI
-- `tests/`: unit and integration tests
+```
+tarneebot/
+  game/          the rules of Tarneeb, no AI and no UI
+    cards.py       Card, Suit, dealing
+    state.py       phases, actions, observations, result records
+    rules.py       legal moves, trick winner, scoring
+    engine.py      Game: the state machine for one set
+  agents/        players; each sees only its own Observation
+    random_agent.py, rule_agent.py, human_agent.py
+    sampled_agent.py   search player: hidden-hand sampler + alpha-beta solver
+  experiments/   headless runs and data
+    simulate.py    deals and matches between agents
+    logs.py        JSON records and verified replay
+    dataset.py     bidding dataset generation
+    train_bidding.py   ridge regression evaluation (needs numpy)
+  ui/            cli.py, gui.py, gui_session.py
+tests/           mirrors tarneebot/: game/, agents/, experiments/, ui/
+```
+
+`AGENTS.md` describes the code layout and style for AI coding agents (Codex and
+Antigravity read it directly; `CLAUDE.md` imports it for Claude Code).
+
 - `data/`: generated bidding dataset
 - `docs/`: rules, implementation notes, and screenshots
 - `runs/`: generated experiment logs and smoke-test artifacts
