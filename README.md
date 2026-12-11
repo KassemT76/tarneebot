@@ -81,6 +81,22 @@ Replay a simulation:
 python -m tarneebot replay runs/match.json
 ```
 
+Watch AI players in the GUI, with every hand face up (also the "Watch AIs"
+button in the game window). Pause, step, step back and change the speed; the
+window shows each agent's bid estimates, a search agent's value for every card
+it could play, and the cards played and voids shown so far:
+
+```bash
+python -m tarneebot gui --watch --agents weighted rule sampled ridge --seed 42 --agent-seed 7
+python -m tarneebot simulate --match --agents weighted rule sampled ridge --seed 42 --notes --log runs/watch.json
+python -m tarneebot gui --log runs/watch.json
+```
+
+A watched live match has no time limit per move, so it plays exactly like
+`simulate --match` with the same seeds and agents. `--notes` saves the search
+values in the log; without it, `gui --log` still shows every move and the bid
+estimates. "Save log" in the watch window writes a log that `replay` accepts.
+
 Run the search solver:
 
 ```bash
@@ -182,7 +198,7 @@ tarneebot/
     dataset.py           bidding dataset generation
     train_bidding.py     ridge evaluation and model export (needs NumPy)
     compare_sampling.py  paired comparisons of bidding and card-play policies
-  ui/            cli.py, gui.py, gui_session.py
+  ui/            cli.py, gui.py, gui_session.py, watch_gui.py, watch_session.py, table_style.py
 tests/           mirrors tarneebot/: game/, agents/, experiments/, ui/
 ```
 

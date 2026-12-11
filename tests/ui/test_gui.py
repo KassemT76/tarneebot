@@ -255,7 +255,13 @@ class GuiWidgetTests(unittest.TestCase):
     def test_new_match_button_deals_fresh_cards_each_click(self):
         """Checks each New match click deals fresh cards."""
 
-        button = next(w for w in self.app.root.winfo_children()[1].winfo_children()[1].winfo_children()
+        def widgets(parent):
+            """Yields every widget inside `parent`, at any depth."""
+            for child in parent.winfo_children():
+                yield child
+                yield from widgets(child)
+
+        button = next(w for w in widgets(self.app.root)
                       if isinstance(w, ttk.Button) and "New match" in w.cget("text"))
         deals = {self.app.session.game.deal_id}
         generations = {self.app.generation}
@@ -269,11 +275,14 @@ class GuiWidgetTests(unittest.TestCase):
         self.assertEqual(len(deals), 5)
         self.assertEqual(len(generations), 5)
 
+    def table_text_items(self):
+        """Returns the text of every text item on the table canvas, one string per item."""
+        canvas = self.app.canvas
+        return [canvas.itemcget(i, "text") for i in canvas.find_all() if canvas.type(i) == "text"]
+
     def table_text(self):
         """Returns all the text currently drawn on the table canvas."""
-        canvas = self.app.canvas
-        return " ".join(canvas.itemcget(i, "text") for i in canvas.find_all()
-                        if canvas.type(i) == "text")
+        return " ".join(self.table_text_items())
 
     def test_forced_last_bidder_gets_no_pass_button(self):
         """Checks the forced last bidder is not offered a Pass button."""
@@ -298,9 +307,11 @@ class GuiWidgetTests(unittest.TestCase):
         self.app._render()
         text = self.table_text()
         self.assertIn("BIDDING", text)
-        self.assertIn("High bid: Right 7", text)  # seat 1 sits on your right
-        self.assertIn("[bid 7]", text)
-        self.assertNotIn("TRICK 1 OF 13", text)
+        self.assertIn("high bid", text)
+        self.assertIn("Right", text)  # seat 1 sits on your right
+        items = self.table_text_items()
+        self.assertIn("7", items)  # seat 1's call chip
+        self.assertNotIn("of 13", text)
 
     def test_only_legal_cards_have_click_bindings(self):
         """Checks only legal cards in the hand respond to clicks."""

@@ -81,6 +81,8 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--max-redeals", type=nonnegative_int, default=100)
         command.add_argument("--target", type=positive_int, default=41)
         command.add_argument("--log", type=Path, help="write full replay/debug log, including PRIVATE hands")
+        command.add_argument("--notes", action="store_true",
+                             help="also log each search decision's card values (shown by `gui --log`)")
         add_search_arguments(command)
 
     # gui: the desktop table.
@@ -89,6 +91,10 @@ def parser() -> argparse.ArgumentParser:
     gui.add_argument("--agent-seed", type=int, default=None)
     gui.add_argument("--human-seat", type=int, choices=range(4), default=0)
     gui.add_argument("--ai", choices=AI_NAMES, default="rule")
+    gui.add_argument("--watch", action="store_true", help="watch four AI players with every hand face up")
+    gui.add_argument("--agents", nargs=4, choices=AI_NAMES, metavar="AGENT",
+                     help="watch mode: the four AI players, seat 0 first (default: --ai in every seat)")
+    gui.add_argument("--log", type=Path, help="watch mode: step through a saved simulator log")
 
     # dataset: generate the bidding CSV.
     dataset = commands.add_parser("dataset", help="generate a labeled bidding CSV and metadata")
@@ -146,6 +152,12 @@ def main(argv=None) -> int:
                 argv += ["--seed", str(arguments.seed)]
             if arguments.agent_seed is not None:
                 argv += ["--agent-seed", str(arguments.agent_seed)]
+            if arguments.watch:
+                argv += ["--watch"]
+            if arguments.agents:
+                argv += ["--agents", *arguments.agents]
+            if arguments.log is not None:
+                argv += ["--log", str(arguments.log)]
 
             return gui_main(argv)
 
@@ -159,7 +171,8 @@ def main(argv=None) -> int:
                 names=tuple(arguments.agents), seed=arguments.seed, agent_seed=arguments.agent_seed,
                 deals=arguments.deals, match=arguments.match, max_deals=arguments.max_deals,
                 max_redeals=arguments.max_redeals, target_score=arguments.target,
-                samples=arguments.samples, limits=limits, decision_seconds=arguments.seconds)
+                samples=arguments.samples, limits=limits, decision_seconds=arguments.seconds,
+                notes=arguments.notes)
 
             if arguments.log:
                 write_json(arguments.log, record)

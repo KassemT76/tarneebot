@@ -25,6 +25,8 @@ python -m tarneebot play --seed 42           # terminal game, human in seat 0
 python -m tarneebot simulate --deals 10 --agents random rule random rule --seed 42 --log runs/x.json
 python -m tarneebot simulate --match --seed 42 --log runs/match.json
 python -m tarneebot replay runs/match.json   # re-run a log and verify it matches exactly
+python -m tarneebot gui --watch --agents weighted rule sampled ridge --seed 42   # watch AIs, all hands face up
+python -m tarneebot simulate --match --seed 42 --notes --log runs/w.json; python -m tarneebot gui --log runs/w.json
 python -m tarneebot solve --seed 42 --bidder 1 --bid 8 --trump S --remaining-tricks 2
 python -m tarneebot dataset --output data/week2_bidding.csv --base-deals 25 --duplicates --seed 3106 --agent-seed 40 --policy rule
 python -m tarneebot.experiments.train_bidding   # needs numpy; ridge regression vs rule estimator
@@ -75,7 +77,13 @@ tarneebot/
   ui/                 ways to run it
     cli.py            argparse subcommands: simulate, play, gui, dataset, replay, solve
     gui_session.py    GuiSession / Settings: Tk-free game controller (testable headless)
-    gui.py            TarneebApp (Tkinter table), smoke_test, main
+    gui.py            TarneebApp (Tkinter table), draw_card, smoke_test, main
+    watch_session.py  WatchSettings, Step, WatchSession: Tk-free timeline of a live AI match
+                      or a loaded log; step forward/back, deal-start snapshots, display helpers
+    watch_gui.py      WatchApp: the watch window (every hand face up, pause/step/back/speed,
+                      bid estimates, search card values, cards-played tracker)
+    table_style.py    team colours (blue = team 0, red = team 1) and canvas helpers:
+                      blend, round_rect, crown, kills, rich_text (bold values, soft labels)
 tests/                mirrors the package: game/, agents/, experiments/, ui/; helpers.py is shared
 launch_gui.py         PyInstaller entry point; build_exe.ps1 builds dist/Tarneebot.exe on Windows
 ```
@@ -203,6 +211,15 @@ for byte).
 - **Logs**: `run_simulation` returns `{"schema_version": 1, "config", "status", "games": [game_record...]}`.
   If you change event shapes, `replay_game` and existing logs/tests must still agree.
 - `assert_invariants()` on `Game` checks card conservation, trick winners, hand sizes. Tests call it often.
+- **Watch mode** (`ui/watch_session.py`) reads `Game` directly to show every hand. That is
+  display only; its agents still get only their `Observation`. A live watched match uses
+  no time limit and the same setup as `run_simulation(match=True)`, so equal seeds give
+  equal matches (a test checks this). After stepping back, stepping forward replays the
+  timeline; agents are asked only at the end of a live timeline.
+- **Notes** in logs: `run_simulation(notes=True)` / `simulate --notes` adds a `"notes"` list
+  to each game record (`{"action": n, "card_values", "samples"}`, n = the game's n-th action
+  event, from `decision_notes`). `replay_game` ignores it. Notes only read `last_stats`,
+  so they never change play.
 
 ## The AI pieces
 

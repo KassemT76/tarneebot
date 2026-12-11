@@ -17,11 +17,21 @@ from ..game.engine import Game
 from ..game.state import action_from_dict
 
 
-def game_record(game: Game) -> dict:
-    """Packs a Game's seed, full event log, deal results and final scores into a dict."""
-    return {"seed": game.seed, "target_score": game.target_score,
-            "events": game.events, "results": [asdict(result) for result in game.results],
-            "scores": list(game.scores), "winner": game.match_winner}
+def game_record(game: Game, notes: list[dict] | None = None) -> dict:
+    """
+    Packs a Game's seed, full event log, deal results and final scores into a dict.
+    `notes` (search statistics per decision, from simulate.decision_notes) is
+    added under "notes" when given; replay_game ignores it.
+    """
+
+    record = {"seed": game.seed, "target_score": game.target_score,
+              "events": game.events, "results": [asdict(result) for result in game.results],
+              "scores": list(game.scores), "winner": game.match_winner}
+
+    if notes is not None:
+        record["notes"] = notes
+
+    return record
 
 
 def write_json(path: str | Path, data: dict):
@@ -56,7 +66,9 @@ def replay_game(record: dict) -> Game:
             game.apply_action(event["player"], action_from_dict(event["action"]))
 
     # Step 3: compare. JSON conversion normalizes dataclass tuples to lists.
-    if json.loads(json.dumps(game_record(game))) != json.loads(json.dumps(record)):
+    # Notes are commentary from the agents, not game events, so they are not compared.
+    expected = {key: value for key, value in record.items() if key != "notes"}
+    if json.loads(json.dumps(game_record(game))) != json.loads(json.dumps(expected)):
         raise ValueError("replayed game differs from the log")
 
     game.assert_invariants()
