@@ -86,6 +86,8 @@ tarneebot/
                       blend, round_rect, crown, kills, rich_text (bold values, soft labels)
 tests/                mirrors the package: game/, agents/, experiments/, ui/; helpers.py is shared
 launch_gui.py         PyInstaller entry point; build_exe.ps1 builds dist/Tarneebot.exe on Windows
+report/               final report material: figures/ (+ scripts that draw them), experiments/ (analysis
+                      scripts run from that folder) and experiments/results/ (raw JSON); see report/README.md
 ```
 
 Where new code goes:
