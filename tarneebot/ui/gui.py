@@ -22,6 +22,8 @@ from ..experiments.logs import write_json
 from ..game.cards import RANK_NAMES, Suit
 from ..game.engine import IllegalAction
 from .gui_session import GuiSession, Settings
+from .table_style import (MUTED, SHADE, TEAM_COLORS, badge, blend, deal_banner, rich_text,
+                          round_rect, seat_chips, team_pill)
 from ..game.state import AcceptDeal, Bid, ChooseTrump, Phase, PlayCard, RequestRedeal, Pass
 
 FELT = "#164b3c"
@@ -43,6 +45,44 @@ SYMBOLS = {Suit.CLUBS: "\u2663", Suit.DIAMONDS: "\u2666",
 SUIT_NAMES = {Suit.CLUBS: "Clubs", Suit.DIAMONDS: "Diamonds",
               Suit.HEARTS: "Hearts", Suit.SPADES: "Spades"}
 """Full suit names shown in the side panel and on trump buttons."""
+
+
+def draw_card(canvas, card, x, y, width, height, tag="", highlighted=False, dimmed=False,
+              stacked=False):
+    """
+    Draws a face-up card at (x, y): red for hearts and diamonds, gold border
+    when highlighted, greyed when dimmed. `tag` lets clicks be bound to it.
+    Small cards (under 56 pixels wide) get smaller lettering. `stacked` cards
+    overlap from above, so only their top strip shows: rank and suit go side by side.
+    """
+
+    color = "#b9423b" if card.suit in (Suit.HEARTS, Suit.DIAMONDS) else "#193b32"
+    fill = "#d3ddd4" if dimmed else "#fffdf5"
+    border = GOLD if highlighted else "#c4cdbd"
+    rank = RANK_NAMES.get(card.rank, str(card.rank))
+    symbol = SYMBOLS[card.suit]
+    small = width < 56
+
+    canvas.create_rectangle(x, y, x + width, y + height, fill=fill,
+                            outline=border, width=3 if highlighted else 1, tags=tag)
+
+    if small:
+        # Small cards overlap; keep the rank and suit in the strip that stays visible.
+        canvas.create_text(x + 4, y + 3, text=rank, fill=color, anchor="nw",
+                           font=("Segoe UI", 10, "bold"), tags=tag)
+        canvas.create_text(x + width - 4 if stacked else x + 4, y + 2 if stacked else y + 21,
+                           text=symbol, fill=color, anchor="ne" if stacked else "nw",
+                           font=("Segoe UI Symbol", 11), tags=tag)
+        canvas.create_text(x + width - 6, y + height - 6, text=symbol, fill=color,
+                           anchor="se", font=("Segoe UI Symbol", 16), tags=tag)
+        return
+
+    canvas.create_text(x + 8, y + 5, text=rank, fill=color, anchor="nw",
+                       font=("Segoe UI", 14, "bold"), tags=tag)
+    canvas.create_text(x + 8, y + 29, text=symbol, fill=color, anchor="nw",
+                       font=("Segoe UI Symbol", 15), tags=tag)
+    canvas.create_text(x + width - 9, y + height - 9, text=symbol, fill=color,
+                       anchor="se", font=("Segoe UI Symbol", 20), tags=tag)
 
 
 class TarneebApp:
@@ -123,8 +163,8 @@ class TarneebApp:
 
     def _make_widgets(self):
         """
-        Creates every widget: the header with scores, the table canvas, and the
-        side panel with the match setup, phase text, action buttons and history.
+        Creates every widget: the table canvas (which also holds the scoreboard)
+        and the side panel with the match setup, phase text, action buttons and history.
         """
 
         # Step 1: button and dropdown styles.
@@ -135,22 +175,7 @@ class TarneebApp:
         style.map("Accent.TButton", background=[("active", "#357a5d")])
         style.configure("TCombobox", padding=4)
 
-        # Step 2: header bar with the title on the left and the scores on the right.
-        header = tk.Frame(self.root, bg="#102f26", padx=24, pady=16)
-        header.pack(fill="x")
-
-        title = tk.Frame(header, bg="#102f26")
-        title.pack(side="left")
-        tk.Label(title, text="Tarneebot", fg=CREAM, bg="#102f26",
-                 font=("Segoe UI", 24, "bold")).pack(anchor="w")
-        tk.Label(title, text="Two teams. A set is first to 41. Win the most sets.", fg="#b7ccbc",
-                 bg="#102f26", font=("Segoe UI", 10)).pack(anchor="w")
-
-        self.score_label = tk.Label(header, fg=CREAM, bg="#102f26",
-                                    font=("Segoe UI", 14, "bold"), justify="right")
-        self.score_label.pack(side="right")
-
-        # Step 3: the table canvas, redrawn whenever the window is resized.
+        # Step 2: the table canvas, redrawn whenever the window is resized.
         body = tk.Frame(self.root, bg=FELT)
         body.pack(fill="both", expand=True)
 
@@ -158,7 +183,7 @@ class TarneebApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda event: self._draw_table())
 
-        # Step 4: side panel, starting with the match setup form.
+        # Step 3: side panel, starting with the match setup form.
         sidebar = tk.Frame(body, bg=CREAM, width=300, padx=14, pady=12)
         sidebar.pack(side="right", fill="y")
         sidebar.pack_propagate(False)
@@ -187,7 +212,7 @@ class TarneebApp:
         self.seed_label.pack(fill="x", pady=(0, 10))
         ttk.Separator(sidebar).pack(fill="x", pady=(0, 13))
 
-        # Step 5: phase title, status text, and the area for action buttons.
+        # Step 4: phase title, status text, and the area for action buttons.
         self.phase_label = tk.Label(sidebar, bg=CREAM, fg=INK,
                                      font=("Segoe UI", 13, "bold"), anchor="w")
         self.phase_label.pack(fill="x")
@@ -201,11 +226,12 @@ class TarneebApp:
         for column in range(3):
             self.controls.columnconfigure(column, weight=1)
 
-        # Step 6: bottom buttons, then the play history filling the space between.
+        # Step 5: bottom buttons, then the play history filling the space between.
         # Pack the bottom buttons first so a small window shrinks the history, not them.
         buttons = tk.Frame(sidebar, bg=CREAM)
         buttons.pack(side="bottom", fill="x")
         ttk.Button(buttons, text="Save replay", command=self.save_replay).pack(side="left", expand=True, fill="x")
+        ttk.Button(buttons, text="Watch AIs", command=self.open_watch).pack(side="left", padx=(6, 0))
         ttk.Button(buttons, text="Rules", command=self.show_rules).pack(side="right", padx=(6, 0))
 
         tk.Label(sidebar, text="LATEST PLAYS", bg=CREAM, fg=INK,
@@ -381,17 +407,8 @@ class TarneebApp:
     def _render(self):
         """Redraws everything: scores, the table, the side panel, and the history."""
 
-        # Scores are shown from the human's side: "us" and "them".
-        obs = self.session.observation()
-        team = obs.player % 2
+        # The scores are drawn on the table, in the scoreboard at the top.
         self.seed_label.configure(text=f"Match seed {self.session.seed}")
-
-        sets = self.session.sets_won()
-        self.score_label.configure(text=(
-            f"SETS WON   us {sets[team]}  -  them {sets[1 - team]}\n"
-            f"Set {self.session.set_number}:  us {obs.scores[team]}  -  them {obs.scores[1 - team]}"
-            f"     Tricks: {obs.team_tricks[team]} - {obs.team_tricks[1 - team]}"))
-
         self._draw_table()
         self._draw_controls()
 
@@ -507,15 +524,17 @@ class TarneebApp:
 
     def _draw_table(self):
         """
-        Draws the table canvas: the contract line, the three other players with
-        their card backs, the trick in the middle, and the human's hand.
+        Draws the table canvas: the scoreboard, the four seats in their team
+        zones, the trick, and a caption or the end-of-deal banner.
 
         Notes
         -----
-        Seats are drawn relative to the human: partner at the top, the next
-        player in turn order on the right and the previous one on the left
-        (play goes counter-clockwise). Only the human's own cards are drawn face
-        up. During card play, legal cards are raised, outlined in gold and
+        Seats are drawn relative to the human: you at the bottom, partner at the
+        top, the next player in turn order on the right and the previous one on
+        the left (play goes counter-clockwise). Team 0 (seats 0 and 2) is blue
+        and team 1 red. Only the human's own cards are face up; the others show
+        card backs, and nothing private (such as an AI's estimates) is drawn.
+        During card play, legal cards are raised, outlined in gold and
         clickable; the rest are greyed out.
         """
 
@@ -523,120 +542,196 @@ class TarneebApp:
         if not hasattr(self, "session"):
             return
 
-        # Step 1: clear the canvas and draw the table and the contract line.
+        # Step 1: clear the canvas and work out the layout from its size.
         canvas = self.canvas
         canvas.delete("all")
         canvas.configure(cursor="")
 
         obs = self.session.observation()
-        width, height = max(700, canvas.winfo_width()), max(600, canvas.winfo_height())
-        cx, cy = width / 2, (height - 120) / 2
-        canvas.create_oval(35, 106, width - 35, height - 176, fill="#1c5543", outline="#37745a", width=2)
+        width, height = max(760, canvas.winfo_width()), max(640, canvas.winfo_height())
+        cx, cy = width / 2, (210 + height - 156) / 2
+        canvas.create_oval(190, 196, width - 190, height - 120, fill="#1a5241", outline="#2f6a53", width=2)
+
+        # Step 2: scoreboard, seats and trick.
+        self._draw_scoreboard(cx, obs)
+
+        for seat in range(4):
+            self._draw_seat(seat, width, height, cx, cy, obs)
+
+        self._draw_trick(cx, cy, obs)
+
+        # Step 3: the banner when a deal is over (results are public), else a caption.
+        game = self.session.game
+        if game.is_deal_over() and game.results:
+            mine = obs.player % 2
+            suffix = tuple(" (you)" if team == mine else "" for team in range(2))
+            deal_banner(canvas, cx, cy + 132, game.results[-1], game.match_winner, obs.scores, suffix)
+        else:
+            self._draw_caption(cx, cy + 132, obs)
+
+    def _draw_scoreboard(self, cx, obs):
+        """
+        Draws the centred scoreboard: a blue and a red pill with each team's score,
+        tricks this deal and players, a crown on the team ahead; between them the
+        target, the contract, the set number and the sets won.
+        """
+
+        canvas = self.canvas
+        mine = obs.player % 2
+        leader = None if obs.scores[0] == obs.scores[1] else int(obs.scores[1] > obs.scores[0])
+
+        for team in range(2):
+            names = ["you" if seat == obs.player else self.session.names[seat] for seat in (team, team + 2)]
+            team_pill(canvas, cx - 330 if team == 0 else cx + 90, 14, team, obs.scores[team],
+                      obs.team_tricks[team], "your team" if team == mine else "opponents",
+                      names, team == leader)
+
+        # Middle: target, contract, then the set and the sets won.
+        rich_text(canvas, cx, 30, [("FIRST TO ", "label"), (str(obs.target_score), "value")],
+                  anchor="center", size=8)
+
+        if obs.trump is not None:
+            canvas.create_text(cx, 56, text=f"{obs.bid} {SYMBOLS[obs.trump]}", fill=GOLD,
+                               font=("Segoe UI Symbol", 18, "bold"))
+        elif obs.bid is not None:
+            rich_text(canvas, cx, 56, [("bid ", "label"), (str(obs.bid), "value")], anchor="center", size=13)
+        else:
+            canvas.create_text(cx, 56, text="bidding", fill=MUTED, font=("Segoe UI", 13))
+
+        sets = self.session.sets_won()
+        rich_text(canvas, cx, 82, [("set ", "label"), (str(self.session.set_number), "value"),
+                                   ("   sets ", "label"), (str(sets[0]), "value"), (" : ", "label"),
+                                   (str(sets[1]), "value")], anchor="center", size=8)
+
+    def _draw_seat(self, seat, width, height, cx, cy, obs):
+        """
+        Draws one seat in its team-tinted zone (gold outline on its turn): a badge,
+        the dealer / contract / call chips and its tricks won, then its cards:
+        face up and clickable for the human, card backs for everyone else.
+        """
+
+        canvas = self.canvas
+        relative = (seat - obs.player) % 4
+        team = seat % 2
+        holding = bool(self.display_trick)
+        active = seat == obs.current_player and not holding
+        count = obs.remaining_counts[seat]
+
+        # Step 1: the zone. You: a wide row at the bottom. Partner: a row at the
+        # top. Opponents: narrow columns at the sides.
+        if relative == 0:
+            step = min(50, (width - 160 - 58) / 12)
+            half = (58 + 12 * step) / 2 + 16
+            x1, y1, x2, y2 = cx - half, height - 158, cx + half, height - 12
+        elif relative == 2:
+            x1, y1, x2, y2 = cx - 200, 114, cx + 200, 214
+        else:
+            x1 = 16 if relative == 3 else width - 176
+            x2, y1, y2 = x1 + 160, cy - 150, cy + 150
+
+        round_rect(canvas, x1, y1, x2, y2, 16, fill=blend(TEAM_COLORS[team], SHADE, 0.3),
+                   outline=GOLD if active else TEAM_COLORS[team], width=3 if active else 2)
+
+        # Step 2: badge and chips (on a line of their own in the narrow columns).
+        bx, by = x1 + 10, y1 + 20
+        if relative == 0:
+            parts = [("You", "value"), (f" \u00b7 seat {seat}", "soft")]
+        else:
+            parts = [(("Right", "Partner", "Left")[relative - 1] + " \u00b7 ", "soft"),
+                     (self.session.names[seat], "value")]
+        after = badge(canvas, bx, by, parts, team) + 8
+        if relative in (1, 3):
+            after, by = bx + 2, by + 28
+
+        contract = call = None
+        if seat == obs.bidder and obs.trump is not None:
+            contract = f"{obs.bid} {SYMBOLS[obs.trump]}"
+        elif obs.phase in (Phase.AUCTION, Phase.TRUMP):
+            calls = [entry for entry in obs.auction if entry.player == seat]
+            if calls:
+                call = "pass" if calls[-1].bid is None else str(calls[-1].bid)
+
+        tricks = sum(trick.winner == seat for trick in obs.completed_tricks)
+        seat_chips(canvas, after, by, team, seat == obs.dealer, contract, call, tricks)
+
+        # Step 3: the cards. Everyone else's are face down.
+        if relative == 2:
+            left = cx - (34 + 18 * (count - 1)) / 2
+            for index in range(count):
+                self._draw_back(left + index * 18, y1 + 40, 34, 50)
+            return
+
+        if relative in (1, 3):
+            x = x1 + 14 if relative == 3 else x2 - 48
+            for index in range(count):
+                self._draw_back(x, y1 + 70 + index * 14, 34, 50)
+            return
+
+        # Your hand: cards are clickable only on your turn in card play, outside a trick hold.
+        playing = obs.phase == Phase.PLAY
+        enabled = active and playing and time.monotonic() >= self.hold_until and not self.failure
+        if enabled:
+            canvas.create_text(x2 - 16, y1 + 20, text="click a highlighted card", anchor="e",
+                               fill=MUTED, font=("Segoe UI", 9))
+
+        start = cx - (58 + step * (len(obs.hand) - 1)) / 2
+        for index, card in enumerate(obs.hand):
+            legal = enabled and PlayCard(card) in obs.legal_actions
+            tag = f"hand_card_{index}"
+            self._draw_card(card, start + index * step, y1 + 44 - (9 if legal else 0), 58, 88,
+                            tag=tag, highlighted=legal, dimmed=playing and enabled and not legal)
+
+            if legal:
+                canvas.tag_bind(tag, "<Button-1>", lambda event, c=card: self._human_action(PlayCard(c)))
+                canvas.tag_bind(tag, "<Enter>", lambda event: canvas.configure(cursor="hand2"))
+                canvas.tag_bind(tag, "<Leave>", lambda event: canvas.configure(cursor=""))
+
+    def _draw_trick(self, cx, cy, obs):
+        """
+        Draws the trick in the middle, each card with a team-coloured bar under it.
+        A just-finished trick stays during the hold, its winning card in gold.
+        """
+
+        plays, winner = obs.current_trick, None
+        if self.display_trick:
+            plays, winner = self.display_trick, obs.completed_tricks[-1].winner
+
+        positions = {0: (cx - 28, cy + 22), 1: (cx + 48, cy - 40),
+                     2: (cx - 28, cy - 102), 3: (cx - 104, cy - 40)}
+
+        for play in plays:
+            x, y = positions[(play.player - obs.player) % 4]
+            self._draw_card(play.card, x, y, 56, 80, highlighted=play.player == winner)
+            self.canvas.create_rectangle(x + 8, y + 84, x + 48, y + 88,
+                                         fill=TEAM_COLORS[play.player % 2], outline="")
+
+    def _draw_caption(self, cx, y, obs):
+        """Writes a short line under the trick: the bidding, the trump choice, who leads, or who won the trick."""
 
         name = self.session.seat_name
-        contract = "Bidding" if obs.phase in (Phase.REDEAL, Phase.AUCTION) else "Choosing trump"
-        if obs.trump is not None:
-            contract = f"Trump {SYMBOLS[obs.trump]} {SUIT_NAMES[obs.trump]}   |   {name(obs.bidder)} bid {obs.bid}"
 
-        canvas.create_text(cx, 20, text=f"DEAL {obs.deal_number}   /   {contract}",
-                           fill="#d0dfd2", font=("Segoe UI", 10))
-
-        # Step 2: build each seat's label.
-        # During bidding, show each seat's latest call next to its name.
-        calls = {}
-        if obs.phase in (Phase.AUCTION, Phase.TRUMP):
-            for entry in obs.auction:
-                calls[entry.player] = "pass" if entry.bid is None else f"bid {entry.bid}"
-
-        names = {}
-        for relative in range(4):
-            seat = (obs.player + relative) % 4
-            label = ("You", "Right opponent", "Partner", "Left opponent")[relative] + f" (seat {seat})"
-            if seat == obs.dealer:
-                label += " - dealer"
-            names[relative] = label + (f"  [{calls[seat]}]" if seat in calls else "")
-
-        # Step 3: draw the other three players. Whoever's turn it is shows in gold.
-        for relative in (1, 2, 3):
-            seat = (obs.player + relative) % 4
-            active = seat == obs.current_player and not self.display_trick
-            color = GOLD if active else "#d3e4d4"
-
-            if relative == 2:
-                # Partner, across the top, with a fanned row of card backs.
-                canvas.create_text(cx, 53, text=f"{names[relative]}  /  {obs.remaining_counts[seat]} cards",
-                                   fill=color, font=("Segoe UI", 11, "bold"))
-                start = cx - (obs.remaining_counts[seat] * 12 + 20) / 2
-                for index in range(obs.remaining_counts[seat]):
-                    self._draw_back(start + index * 12, 70, 27, 39)
+        if self.display_trick:
+            parts = [(name(obs.completed_tricks[-1].winner), "value"), (" won the trick", "label")]
+        elif obs.current_trick:
+            return
+        elif obs.phase in (Phase.REDEAL, Phase.AUCTION):
+            parts = [("BIDDING", "label")]
+            if obs.bid is None:
+                parts.append(("   minimum 7", "label"))
             else:
-                # Opponents on the left and right, with a small stack of card backs.
-                left = relative == 3  # play goes counter-clockwise: next seat is on the right
-                x = 24 if left else width - 24
-                canvas.create_text(x, cy - 51, text=names[relative], fill=color,
-                                   font=("Segoe UI", 11, "bold"), anchor="w" if left else "e")
-                canvas.create_text(x, cy - 28, text=f"{obs.remaining_counts[seat]} cards", fill="#b8d0bd",
-                                   font=("Segoe UI", 10), anchor="w" if left else "e")
-                back_x = 28 if left else width - 82
-                for index in range(min(4, obs.remaining_counts[seat])):
-                    self._draw_back(back_x + index * 6, cy - 10, 35, 49)
-
-        # Step 4: the middle of the table: the trick's cards, or a phase message.
-        plays = self.display_trick or obs.current_trick
-        positions = {0: (cx - 32, cy + 28), 1: (cx + 48, cy - 39),
-                     2: (cx - 32, cy - 106), 3: (cx - 112, cy - 39)}
-
-        if plays:
-            for play in plays:
-                x, y = positions[(play.player - obs.player) % 4]
-                self._draw_card(play.card, x, y, 64, 90)
+                parts += [("   high bid ", "label"), (name(obs.bidder), "value"), (" ", "label"),
+                          (str(obs.bid), "value")]
+        elif obs.phase == Phase.TRUMP:
+            parts = [(name(obs.bidder), "value"), (" won the bid at ", "label"), (str(obs.bid), "value"),
+                     ("; pick trump on the right" if obs.bidder == obs.player else "; choosing trump",
+                      "label")]
+        elif obs.phase == Phase.PLAY:
+            parts = [("trick ", "label"), (str(len(obs.completed_tricks) + 1), "value"),
+                     (" of 13   ", "label"), (name(obs.current_player), "value"), (" to lead", "label")]
         else:
-            if obs.phase in (Phase.REDEAL, Phase.AUCTION):
-                title = "BIDDING"
-                sub = "No bids yet (minimum 7)" if obs.bid is None else f"High bid: {name(obs.bidder)} {obs.bid}"
-            elif obs.phase == Phase.TRUMP:
-                title = f"{name(obs.bidder).upper()} WON THE BID AT {obs.bid}"
-                sub = "Pick trump on the right." if obs.bidder == obs.player else "Choosing trump..."
-            elif obs.phase == Phase.PLAY:
-                title = f"TRICK {len(obs.completed_tricks) + 1} OF 13"
-                sub = f"{name(obs.current_player)} to lead. Follow suit if you can."
-            else:
-                title, sub = ("SET OVER", "") if obs.phase == Phase.MATCH_OVER else ("DEAL OVER", "")
+            return
 
-            canvas.create_text(cx, cy - 12, text=title, fill="#cce0cd", font=("Segoe UI", 13, "bold"))
-            canvas.create_text(cx, cy + 14, text=sub, fill="#9bc1a6", font=("Segoe UI", 10))
-
-        # Step 5: the human's hand along the bottom.
-        active = obs.current_player == obs.player and not self.display_trick
-        canvas.create_text(cx, height - 151, text=f"{names[0]}   /   {len(obs.hand)} cards",
-                           fill=GOLD if active else "#d3e4d4", font=("Segoe UI", 11, "bold"))
-
-        count = len(obs.hand)
-        if count:
-            # Spread the cards to fit the window width.
-            card_width, card_height = 58, 88
-            step = min(65, (width - 48 - card_width) / max(1, count - 1))
-            start = (width - (card_width + step * (count - 1))) / 2
-
-            # Cards are clickable only on the human's turn in card play, outside a trick hold.
-            playing = obs.phase == Phase.PLAY
-            enabled = active and playing and time.monotonic() >= self.hold_until and not self.failure
-
-            for index, card in enumerate(obs.hand):
-                legal = enabled and PlayCard(card) in obs.legal_actions
-                y = height - 127 - (9 if legal else 0)
-                tag = f"hand_card_{index}"
-                self._draw_card(card, start + index * step, y, card_width, card_height,
-                                tag=tag, highlighted=legal, dimmed=playing and enabled and not legal)
-
-                if legal:
-                    canvas.tag_bind(tag, "<Button-1>", lambda event, c=card: self._human_action(PlayCard(c)))
-                    canvas.tag_bind(tag, "<Enter>", lambda event: canvas.configure(cursor="hand2"))
-                    canvas.tag_bind(tag, "<Leave>", lambda event: canvas.configure(cursor=""))
-
-        # Step 6: a hint line at the very bottom.
-        hint = "Highlighted cards are legal to play." if active and obs.phase == Phase.PLAY else "Your cards stay visible; other hands stay hidden."
-        canvas.create_text(cx, height - 17, text=hint, fill="#b6cfbb", font=("Segoe UI", 9))
+        rich_text(self.canvas, cx, y, parts, anchor="center", size=10)
 
     def _draw_back(self, x, y, width, height):
         """Draws a face-down card at (x, y)."""
@@ -644,25 +739,8 @@ class TarneebApp:
         self.canvas.create_rectangle(x + 4, y + 4, x + width - 4, y + height - 4, outline="#8eb2be")
 
     def _draw_card(self, card, x, y, width, height, tag="", highlighted=False, dimmed=False):
-        """
-        Draws a face-up card at (x, y): red for hearts and diamonds, gold border
-        when highlighted, greyed when dimmed. `tag` lets clicks be bound to it.
-        """
-
-        color = "#b9423b" if card.suit in (Suit.HEARTS, Suit.DIAMONDS) else "#193b32"
-        fill = "#d3ddd4" if dimmed else "#fffdf5"
-        border = GOLD if highlighted else "#c4cdbd"
-        rank = RANK_NAMES.get(card.rank, str(card.rank))
-        symbol = SYMBOLS[card.suit]
-
-        self.canvas.create_rectangle(x, y, x + width, y + height, fill=fill,
-                                     outline=border, width=3 if highlighted else 1, tags=tag)
-        self.canvas.create_text(x + 8, y + 5, text=rank, fill=color, anchor="nw",
-                                font=("Segoe UI", 14, "bold"), tags=tag)
-        self.canvas.create_text(x + 8, y + 29, text=symbol, fill=color, anchor="nw",
-                                font=("Segoe UI Symbol", 15), tags=tag)
-        self.canvas.create_text(x + width - 9, y + height - 9, text=symbol, fill=color,
-                                anchor="se", font=("Segoe UI Symbol", 20), tags=tag)
+        """Draws a face-up card on the table canvas (see draw_card)."""
+        draw_card(self.canvas, card, x, y, width, height, tag, highlighted, dimmed)
 
     def save_replay(self):
         """Asks where to save, then writes the match's replay log as JSON."""
@@ -676,6 +754,15 @@ class TarneebApp:
                 write_json(path, self.session.replay_record())
             except OSError as error:
                 messagebox.showerror("Could not save replay", str(error), parent=self.root)
+
+    def open_watch(self):
+        """Opens a watch window: four AI players of the chosen type, every hand face up."""
+
+        # Imported here because watch_gui.py imports this module.
+        from .watch_gui import WatchApp
+        from .watch_session import WatchSettings
+
+        WatchApp(tk.Toplevel(self.root), WatchSettings(agents=(self.ai_var.get(),) * 4))
 
     def show_rules(self):
         """Shows a summary of the house rules in a pop-up (see docs/rules.md for the full rules)."""
@@ -789,8 +876,24 @@ def main(argv=None) -> int:
     parser.add_argument("--agent-seed", type=int, default=None)
     parser.add_argument("--human-seat", type=int, choices=range(4), default=0)
     parser.add_argument("--ai", choices=AI_NAMES, default="rule")
+    parser.add_argument("--watch", action="store_true", help="watch four AI players with every hand face up")
+    parser.add_argument("--agents", nargs=4, choices=AI_NAMES, metavar="AGENT",
+                        help="watch mode: the four AI players, seat 0 first (default: --ai in every seat)")
+    parser.add_argument("--log", type=Path, help="watch mode: step through a saved simulator log")
     parser.add_argument("--smoke-test", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+
+    # Watch mode: its own window, with a live AI match or a saved log.
+    if arguments.watch or arguments.log or arguments.agents:
+        from .watch_gui import WatchApp
+        from .watch_session import WatchSettings
+
+        watch = WatchSettings(tuple(arguments.agents or (arguments.ai,) * 4),
+                              arguments.seed, arguments.agent_seed)
+        root = tk.Tk()
+        WatchApp(root, watch, log=arguments.log)
+        root.mainloop()
+        return 0
 
     settings = Settings(arguments.seed, arguments.agent_seed, arguments.human_seat, arguments.ai)
 

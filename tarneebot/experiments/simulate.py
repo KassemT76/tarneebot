@@ -2,8 +2,9 @@
 #  simulate.py  |  Headless games between agents
 # -----------------------------------------------------------------------------
 #  What lives here: play_deal (one deal), run_simulation (many deals or a full
-#                   match, returned as a replayable record), and
-#                   start_contract (forces a chosen contract for experiments).
+#                   match, returned as a replayable record), start_contract
+#                   (forces a chosen contract for experiments), and
+#                   decision_notes (what a search agent thought of each card).
 #  Who uses it:     the CLI's simulate/play/solve commands, dataset.py, tests.
 #  Why separate:    the loop that asks agents for moves and feeds them to the
 #                   engine, kept apart from any window or terminal display.
@@ -25,16 +26,49 @@ class RunLimitExceeded(RuntimeError):
     """Raised when a run hits one of its safety limits (too many redeals or deals)."""
 
 
-def play_deal(game: Game, agents: tuple[Agent, ...], max_redeals: int = 100) -> None:
+def decision_notes(agent: Agent) -> dict | None:
+    """
+    Returns what a search agent thought of each card in its last decision:
+    {"card_values": {card: average value}, "samples": n}. Returns None for
+    other agents and for decisions that were not a real card choice.
+    Call it right after choose_action(); it only reads, so play is unchanged.
+    """
+
+    stats = getattr(agent, "last_stats", None)
+    if not stats:
+        return None
+
+    return {"card_values": dict(stats["mean_values"]), "samples": stats["samples"]}
+
+
+def play_deal(game: Game, agents: tuple[Agent, ...], max_redeals: int = 100,
+              notes: list[dict] | None = None) -> None:
     """
     Plays the game's current deal to the end, asking each agent for its move.
-    Stops with RunLimitExceeded if players keep asking for redeals.
+
+    Parameters
+    ----------
+    game : Game
+        The game whose current deal is played.
+    agents : tuple of Agent
+        One player per seat.
+    max_redeals : int
+        Safety limit on redeals in a row.
+    notes : list of dict or None
+        If given, each search decision's decision_notes() is appended to it,
+        tagged with the action's number in the game (0 = the game's first action).
+
+    Raises
+    ------
+    RunLimitExceeded
+        If players keep asking for redeals.
     """
 
     if len(agents) != 4 or type(max_redeals) is not int or max_redeals < 0:
         raise ValueError("need four agents and a nonnegative redeal limit")
 
     start = game.deal_number
+    action_number = sum(event["kind"] == "action" for event in game.events)
 
     while not game.is_deal_over():
         if game.deal_number - start > max_redeals:
@@ -43,7 +77,15 @@ def play_deal(game: Game, agents: tuple[Agent, ...], max_redeals: int = 100) -> 
         # Each agent sees only its own Observation, never the Game.
         player = game.current_player
         observation = game.observation_for(player)
-        game.apply_action(player, agents[player].choose_action(observation))
+        action = agents[player].choose_action(observation)
+
+        if notes is not None:
+            note = decision_notes(agents[player])
+            if note is not None:
+                notes.append({"action": action_number, **note})
+
+        game.apply_action(player, action)
+        action_number += 1
 
 
 def start_contract(game: Game, bidder: int, bid: int, trump: Suit) -> None:
@@ -82,7 +124,7 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
                    max_deals: int = 500, max_redeals: int = 100,
                    target_score: int = 41, samples: int = 10,
                    limits: SearchLimits = SearchLimits(depth=3, max_nodes=1000),
-                   decision_seconds: float | None = None) -> dict:
+                   decision_seconds: float | None = None, notes: bool = False) -> dict:
     """
     Plays independent deals, or one full match, between four agents.
 
@@ -106,6 +148,9 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
         Score that wins a match.
     samples, limits, decision_seconds
         Settings passed to any SampledSearchAgent (see make_agents).
+    notes : bool
+        Also save each search decision's card values (decision_notes) in every
+        game record under "notes", for the GUI's watch mode.
 
     Returns
     -------
@@ -139,16 +184,21 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
               "samples": samples, "search_limits": asdict(limits),
               "decision_seconds": decision_seconds}
 
+    # Only mention notes when they are on, so older logs keep the same config.
+    if notes:
+        config["notes"] = True
+
     record = {"schema_version": 1, "config": config, "status": "complete", "games": []}
-    game = None
+    game, game_notes = None, None
 
     try:
         if match:
             # Step 2a: one match, deal after deal in the same Game.
             game = Game(seed, target_score=target_score)
+            game_notes = [] if notes else None
 
             for _ in range(max_deals):
-                play_deal(game, agents, max_redeals)
+                play_deal(game, agents, max_redeals, game_notes)
 
                 if game.match_winner is not None:
                     break
@@ -158,7 +208,7 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
 
                 game.start_next_deal()
 
-            record["games"].append(game_record(game))
+            record["games"].append(game_record(game, game_notes))
 
         else:
             # Step 2b: independent deals, each in its own Game.
@@ -169,8 +219,9 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
 
             for board in range(deals):
                 game = Game(seeds.randrange(2**63), dealer=board % 4, target_score=target_score)
-                play_deal(game, agents, max_redeals)
-                record["games"].append(game_record(game))
+                game_notes = [] if notes else None
+                play_deal(game, agents, max_redeals, game_notes)
+                record["games"].append(game_record(game, game_notes))
                 game = None
 
     except (RunLimitExceeded, EOFError, KeyboardInterrupt) as error:
@@ -179,6 +230,6 @@ def run_simulation(names: tuple[str, ...] = ("rule",) * 4, seed: int = 0,
         record["reason"] = str(error) or "interrupted"
 
         if game is not None:
-            record["games"].append(game_record(game))
+            record["games"].append(game_record(game, game_notes))
 
     return record
