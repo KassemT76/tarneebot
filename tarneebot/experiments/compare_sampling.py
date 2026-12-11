@@ -17,6 +17,7 @@ import random
 from statistics import mean, quantiles
 from time import perf_counter
 
+from ..agents.full_agent import FullAgent
 from ..agents.ridge_agent import RidgeAgent
 from ..agents.rule_agent import RuleAgent
 from ..agents.sampled_agent import SampledSearchAgent, SearchLimits
@@ -25,7 +26,7 @@ from ..game.state import DealResult, Phase
 from .simulate import play_deal
 
 
-POLICIES = ("weighted", "sampled", "ridge", "rule")
+POLICIES = ("weighted", "sampled", "ridge", "rule", "full")
 """The agent names this script can compare."""
 
 
@@ -95,6 +96,8 @@ def run_leg(seed: int, first_team: int, matchup: tuple[str, str], samples: int,
             agent = RidgeAgent()
         elif name == "rule":
             agent = RuleAgent()
+        elif name == "full":
+            agent = FullAgent(seed=4 * seed + seat, samples=samples, limits=limits)
         else:
             agent = SampledSearchAgent(
                 seed=4 * seed + seat,
@@ -136,8 +139,8 @@ def main(argv=None):
     -----
     Both legs of a pair share the deal, so their margins are averaged into one
     pair margin, and the bootstrap resamples whole pairs. The margin is the
-    first policy's score change minus the second's. Unless ridge plays, both
-    policies bid the same way, so the contract must match within a pair.
+    first policy's score change minus the second's. Unless ridge or full
+    plays (both bid with the ridge model), both policies bid the same way, so the contract must match within a pair.
     """
 
     # Step 1: read the options.
@@ -169,7 +172,8 @@ def main(argv=None):
         if first.deal_id != second.deal_id:
             raise RuntimeError(f"Deal diverged within pair for seed {seed}")
 
-        if "ridge" not in matchup and (first.bidder, first.bid, first.trump) != (
+        # ridge and full bid differently from the others, so contracts can differ.
+        if not {"ridge", "full"} & set(matchup) and (first.bidder, first.bid, first.trump) != (
             second.bidder, second.bid, second.trump
         ):
             raise RuntimeError(f"Contract diverged within pair for seed {seed}")

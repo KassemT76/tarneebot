@@ -16,6 +16,7 @@ from tarneebot.game.state import Phase, PlayCard
 from tarneebot.agents.rule_agent import RuleAgent
 from tarneebot.agents.random_agent import RandomAgent
 from tarneebot.agents.ridge_agent import RidgeAgent
+from tarneebot.agents.full_agent import FullAgent
 import tarneebot.agents.sampled_agent as sa
 from tarneebot.agents.sampled_agent import SampledSearchAgent, SearchLimits, AlphaBetaSolver, position_from_game
 from tarneebot.experiments.simulate import play_deal
@@ -53,9 +54,7 @@ class PolicyWeighted(SampledSearchAgent):
         try: return super().choose_action(o)
         finally: sa.action_probabilities=keep
 
-class RidgeSearch(SampledSearchAgent):
-    """Ridge bidding + sampled search (the integrated agent)."""
-    def estimate_tricks(self, hand, trump): return RidgeAgent.estimate_tricks(self, hand, trump)
+RidgeSearch=FullAgent  # ridge bidding + sampled search (the integrated agent); make() sets the weighting
 
 class NoVoid(SampledSearchAgent):
     """Sampler that ignores failures to follow suit."""
