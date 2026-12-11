@@ -1,211 +1,142 @@
 # Tarneebot
 
-A local Python Tarneeb simulator and AI agent project for COMP 3106.
+Tarneebot is our COMP 3106 (Fall 2026) project. It is a Tarneeb simulator with
+a desktop game and a few AI players. Tarneeb is a four-player trick-taking card
+game that is really common in Lebanon and the rest of the Levant: two teams bid
+on how many of the 13 tricks they can win, the highest bidder picks trump, and
+the first team to 41 points wins.
 
-## Requirements
+We wanted to know how much each AI idea actually helps, so we built the game,
+a rule-based baseline, a search agent, a Bayesian version of it and a learned
+bidding model, then tested each part on its own. The short answer: the search
+agent wins about 72% of matches against the rule-based agent, while the
+Bayesian weighting and the bidding model barely changed anything. All the
+numbers are in [`report/`](report/).
+
+Group 40: Kassem Taha, Raaed Mirza, Yousuf Elshahry.
+
+## What you need
 
 - Python 3.11 or newer
-- Tkinter for the desktop GUI
+- Tkinter for the desktop game (it comes with Python on Windows)
+- NumPy and matplotlib only if you want to retrain the bidding model or redraw
+  the report figures. The game and the agents use only the standard library.
 
-The engine and agents use only the Python standard library. No runtime
-third-party Python packages are required.
+## Setup
 
-## Linux setup
+Windows (PowerShell):
 
-Create and activate a virtual environment:
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+python -m pip install -e .
+```
+
+Linux or macOS:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-On Debian or Ubuntu, install Python Tk support if it is missing:
+If Tkinter is missing on Linux, install it with your package manager
+(`sudo apt install python3-tk` on Ubuntu, `sudo dnf install python3-tkinter` on
+Fedora, `sudo pacman -S tk` on Arch).
 
-```bash
-sudo apt update
-sudo apt install python3-tk
-```
-
-For Fedora:
-
-```bash
-sudo dnf install python3-tkinter
-```
-
-For Arch Linux:
-
-```bash
-sudo pacman -S tk
-```
-
-## Run the tests
+Run the tests to make sure everything works:
 
 ```bash
 python -m unittest -v
 ```
 
-## Run from Linux
-
-Desktop GUI:
+## Playing
 
 ```bash
-python -m tarneebot gui
-python -m tarneebot gui --seed 42
+python -m tarneebot gui                 # desktop game, you sit with one AI partner
+python -m tarneebot gui --seed 42       # same cards every time
+python -m tarneebot gui --ai weighted   # choose which AI you play with and against
+python -m tarneebot play --seed 42      # the same game in the terminal
 ```
 
-Terminal play:
-
-```bash
-python -m tarneebot play --seed 42
-python -m tarneebot play --agents rule human sampled rule --samples 10 --seed 42
-```
-
-Run headless simulations:
-
-```bash
-python -m tarneebot simulate --deals 10 \
-  --agents random rule random rule \
-  --seed 42 --agent-seed 7 \
-  --log runs/baseline.json
-
-python -m tarneebot simulate --match \
-  --seed 42 --agent-seed 7 --max-deals 500 \
-  --log runs/match.json
-```
-
-Replay a simulation:
-
-```bash
-python -m tarneebot replay runs/match.json
-```
-
-Watch AI players in the GUI, with every hand face up (also the "Watch AIs"
-button in the game window). Pause, step, step back and change the speed; the
-window shows each agent's bid estimates, a search agent's value for every card
-it could play, and the cards played and voids shown so far:
+You can also watch four AIs play each other with every hand face up. The watch
+window lets you pause, step forward and back, and see each agent's bid estimate
+and the value the search agent gave every card:
 
 ```bash
 python -m tarneebot gui --watch --agents weighted rule sampled ridge --seed 42 --agent-seed 7
-python -m tarneebot simulate --match --agents weighted rule sampled ridge --seed 42 --notes --log runs/watch.json
-python -m tarneebot gui --log runs/watch.json
 ```
 
-A watched live match has no time limit per move, so it plays exactly like
-`simulate --match` with the same seeds and agents. `--notes` saves the search
-values in the log; without it, `gui --log` still shows every move and the bid
-estimates. "Save log" in the watch window writes a log that `replay` accepts.
+On Windows, `.\build_exe.ps1` builds `dist\Tarneebot.exe` so you can play
+without installing Python.
 
-Run the search solver:
+## The agents
+
+| Name | What it does |
+|---|---|
+| `random` | Picks any legal move. Only used as a sanity check. |
+| `rule` | Our baseline. Estimates its tricks with a simple formula (aces, kings, queens, jacks, long trump suit), bids up to that, and plays the cheapest card that wins. |
+| `sampled` | Bids like `rule`, but picks cards with search: it deals out the hidden cards 10 times, solves each deal with alpha-beta (3 cards ahead), and plays the card that does best on average. |
+| `weighted` | `sampled` plus Bayesian weighting: deals that explain the bids better count more. |
+| `ridge` | Bids with a ridge regression model trained on our own dataset, plays like `rule`. |
+
+Each agent only ever sees its own hand and what has been played. They never get
+the real game state or the other hands.
+
+## Running experiments
+
+Headless games and replays:
 
 ```bash
-python -m tarneebot solve --seed 42 --bidder 1 --bid 8 \
-  --trump S --remaining-tricks 2
+python -m tarneebot simulate --deals 10 --agents random rule random rule --seed 42 --log runs/baseline.json
+python -m tarneebot simulate --match --seed 42 --log runs/match.json
+python -m tarneebot replay runs/match.json    # plays the log again and checks it matches exactly
 ```
 
-Generate bidding data:
+Everything is seeded, so the same seeds always give the same game.
+
+Paired comparisons (every deal is played twice with the teams swapped, so luck
+cancels out):
 
 ```bash
-python -m tarneebot dataset \
-  --output data/week2_bidding.csv \
-  --base-deals 25 --duplicates \
-  --seed 3106 --agent-seed 40 --policy rule
-```
-Evaluate the bidding model:
-
-```bash
-python -m pip install numpy
-python -m tarneebot.experiments.train_bidding
-```
-
-The script compares ridge regression with the rule-based estimator using five
-folds grouped by base deal. On the included dataset, ridge regression achieved
-a mean absolute error of 1.185 tricks, compared with 1.361 for the rule-based
-estimator. Predictions were within one trick 52.5% of the time for ridge
-regression and 46.5% for the rule-based estimator.
-
-NumPy is needed to evaluate or refit the ridge model. The `ridge` agent uses
-the bundled model for bidding and trump selection and shares its card-play
-policy with `rule`. The `weighted` agent uses the same search as `sampled`
-and weights hidden-hand samples by the observed auction.
-
-Refit the bundled bidding model:
-
-```bash
-python -m tarneebot.experiments.train_bidding --export tarneebot/agents/ridge_model.json
-```
-
-Try the optional agents in the GUI:
-
-```bash
-python -m tarneebot gui --ai ridge
-python -m tarneebot gui --ai weighted
-```
-
-Run paired comparisons:
-
-```bash
-python -m tarneebot.experiments.compare_sampling
 python -m tarneebot.experiments.compare_sampling --first sampled --second rule
 python -m tarneebot.experiments.compare_sampling --first ridge --second rule
 ```
 
-Each command plays 40 seeded deals twice, swapping the partnerships between
-legs. The script reports score difference per deal, a 95% paired bootstrap
-confidence interval, deal wins, contract success, and mean card-play decision
-time. Use `--pairs 2 --samples 2` for a quick check.
+Bidding dataset and model (needs NumPy):
 
-## Windows
-
-Run the GUI or commands in PowerShell with `python` instead of `python3`:
-
-```powershell
-python -m tarneebot gui
-python -m tarneebot gui --seed 42
-python -m unittest -v
+```bash
+python -m tarneebot dataset --output data/week2_bidding.csv --base-deals 25 --duplicates --seed 3106 --agent-seed 40 --policy rule
+python -m tarneebot.experiments.train_bidding
 ```
 
-Build the Windows executable:
+On our dataset the ridge model is off by 1.18 tricks on average, against 1.36
+for the rule formula.
 
-```powershell
-.\build_exe.ps1
-.\dist\Tarneebot.exe
-```
-
-The build script creates `.venv`, installs the pinned PyInstaller build
-dependency, and writes the executable to `dist/`. Build output is ignored by
-Git.
+The bigger runs behind the report (tournaments over 2,000 to 80,000 deals,
+ablations, timing, example plays) are in [`report/experiments/`](report/experiments/),
+with their raw results and a README that says which script made which number.
 
 ## Project layout
 
 ```
 tarneebot/
-  game/          the rules of Tarneeb, no AI and no UI
-    cards.py       Card, Suit, dealing
-    state.py       phases, actions, observations, result records
-    rules.py       legal moves, trick winner, scoring
-    engine.py      Game: the state machine for one set
-  agents/        players; each sees only its own Observation
-    random_agent.py, rule_agent.py, human_agent.py
-    sampled_agent.py     uniform and auction-weighted search
-    bidding_features.py  shared hand and trump features
-    ridge_agent.py       learned bidding with rule-based card play
-    ridge_model.json     bundled ridge model
-  experiments/   headless runs and data
-    simulate.py          deals and matches between agents
-    logs.py              JSON records and verified replay
-    dataset.py           bidding dataset generation
-    train_bidding.py     ridge evaluation and model export (needs NumPy)
-    compare_sampling.py  paired comparisons of bidding and card-play policies
-  ui/            cli.py, gui.py, gui_session.py, watch_gui.py, watch_session.py, table_style.py
-tests/           mirrors tarneebot/: game/, agents/, experiments/, ui/
+  game/          the rules of Tarneeb (cards, engine, scoring); no AI and no UI
+  agents/        the players above, plus the bundled ridge model
+  experiments/   simulations, logs and replay, dataset, model training, paired comparisons
+  ui/            command line, desktop game and watch window
+tests/           unit tests, same folders as tarneebot/
+data/            the bidding dataset (see data/README.md)
+docs/            house rules (rules.md), design notes and screenshots
+report/          figures and experiment scripts and results for the final report
 ```
 
-`AGENTS.md` describes the code layout and style for AI coding agents (Codex and
-Antigravity read it directly; `CLAUDE.md` imports it for Claude Code).
+`docs/rules.md` has the exact house rules we play with, including our two extra
+rules (a long trump suit forces a higher bid, and a hand with no ace, king, queen or jack
+can ask for a redeal).
 
-- `data/`: generated bidding dataset
-- `docs/`: rules, implementation notes, and screenshots
-- `runs/`: generated experiment logs and smoke-test artifacts
-- `build/`, `dist/`, `*.egg-info/`: generated packaging/build output
+## Use of AI tools
+
+We used OpenAI Codex and Anthropic Claude Code to help write and test the code,
+run the experiments and make the figures. `AGENTS.md` is the guide we gave
+those tools so the code stays in one consistent style.
