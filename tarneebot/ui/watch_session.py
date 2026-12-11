@@ -109,10 +109,11 @@ class Step:
 def estimator_for(name: str) -> RuleAgent | None:
     """
     Returns an agent whose estimate_tricks() matches how `name` bids, or None
-    for agents that do not estimate (random, human). Search agents bid like RuleAgent.
+    for agents that do not estimate (random, human). "sampled" and "weighted"
+    bid like RuleAgent; "full" bids like RidgeAgent.
     """
 
-    if name == "ridge":
+    if name in ("ridge", "full"):
         return RidgeAgent()
 
     if name in ("rule", "sampled", "weighted"):

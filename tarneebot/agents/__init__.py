@@ -13,6 +13,8 @@
 #          sampled_agent.py  SampledSearchAgent: guesses hidden hands and
 #                            searches ahead to choose cards ("sampled"), or
 #                            weights the guesses by the auction ("weighted")
+#          full_agent.py     FullAgent: RidgeAgent's bidding plus "weighted"
+#                            card play; the complete agent ("full")
 #          bidding_features.py, ridge_model.json: inputs and weights for
 #                            RidgeAgent
 #
@@ -24,13 +26,14 @@ import random
 from typing import Protocol
 
 from ..game.state import Action, Observation
+from .full_agent import FullAgent
 from .human_agent import HumanAgent
 from .random_agent import RandomAgent
 from .ridge_agent import RidgeAgent
 from .rule_agent import HeuristicWeights, RuleAgent
 from .sampled_agent import SampledSearchAgent, SearchLimits
 
-AGENT_NAMES = ("random", "rule", "human", "sampled", "ridge", "weighted")
+AGENT_NAMES = ("random", "rule", "human", "sampled", "ridge", "weighted", "full")
 """The agent names accepted by make_agents() and the CLI's --agents."""
 
 AI_NAMES = tuple(name for name in AGENT_NAMES if name != "human")
@@ -64,11 +67,12 @@ def make_agents(names: tuple[str, ...], agent_seed: int,
         Master seed. Each agent gets its own seed drawn from it, so the same
         agent_seed always gives players that make the same choices.
     samples : int
-        Deals each SampledSearchAgent guesses per card decision.
+        Deals each search agent (SampledSearchAgent, FullAgent) guesses per
+        card decision.
     limits : SearchLimits
-        Depth and node budget for each SampledSearchAgent search.
+        Depth and node budget for each search agent's search.
     decision_seconds : float or None
-        Optional time limit per SampledSearchAgent decision. Makes runs
+        Optional time limit per search agent decision. Makes runs
         non-reproducible, so leave it as None for experiments.
 
     Returns
@@ -109,6 +113,8 @@ def make_agents(names: tuple[str, ...], agent_seed: int,
                 decision_seconds,
                 use_auction_weights=name == "weighted",
             )
+        elif name == "full":
+            agent = FullAgent(seed, samples, limits, decision_seconds)
         else:
             raise ValueError(f"unknown agent: {name}")
 
@@ -117,5 +123,5 @@ def make_agents(names: tuple[str, ...], agent_seed: int,
     return tuple(agents)
 
 
-__all__ = ["Agent", "AGENT_NAMES", "HeuristicWeights", "HumanAgent", "RandomAgent",
-           "RuleAgent", "SampledSearchAgent", "make_agents"]
+__all__ = ["Agent", "AGENT_NAMES", "FullAgent", "HeuristicWeights", "HumanAgent",
+           "RandomAgent", "RidgeAgent", "RuleAgent", "SampledSearchAgent", "make_agents"]

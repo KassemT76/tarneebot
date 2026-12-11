@@ -79,6 +79,7 @@ without installing Python.
 | `sampled` | Bids like `rule`, but picks cards with search: it deals out the hidden cards 10 times, solves each deal with alpha-beta (3 cards ahead), and plays the card that does best on average. |
 | `weighted` | `sampled` plus Bayesian weighting: deals that explain the bids better count more. |
 | `ridge` | Bids with a ridge regression model trained on our own dataset, plays like `rule`. |
+| `full` | Our complete agent: bids like `ridge` and plays cards like `weighted`. This is the agent behind the report's numbers. |
 
 Each agent only ever sees its own hand and what has been played. They never get
 the real game state or the other hands.

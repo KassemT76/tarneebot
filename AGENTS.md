@@ -59,6 +59,7 @@ tarneebot/
     rule_agent.py     RuleAgent, HeuristicWeights
     human_agent.py    HumanAgent (terminal input)
     ridge_agent.py    RidgeAgent (learned bidding, RuleAgent play), load_model
+    full_agent.py     FullAgent ("full"): RidgeAgent bidding + "weighted" card play
     ridge_model.json  the exported ridge model (package data; see pyproject.toml and build_exe.ps1)
     bidding_features.py  FEATURE_COLUMNS, hand_features (shared by dataset.py and RidgeAgent)
     sampled_agent.py  The whole search player in one file, in four marked sections:
@@ -72,7 +73,7 @@ tarneebot/
     dataset.py        generate_dataset (bidding CSV + metadata JSON)
     train_bidding.py  grouped 5-fold ridge regression vs RuleAgent; --export writes
                       agents/ridge_model.json (only file that needs numpy)
-    compare_sampling.py  paired benchmark of two policies (weighted, sampled, ridge, rule)
+    compare_sampling.py  paired benchmark of two policies (weighted, sampled, ridge, rule, full)
                       with a bootstrap confidence interval
   ui/                 ways to run it
     cli.py            argparse subcommands: simulate, play, gui, dataset, replay, solve
@@ -245,6 +246,11 @@ for byte).
 - `RidgeAgent`: overrides only `estimate_tricks` with the ridge model in
   `ridge_model.json` (one-hot trump suit plus `hand_features`, standardized, clipped to
   0..13), so bidding and trump change and card play stays `RuleAgent`'s.
+- `FullAgent` (`full`): the complete agent. A `SampledSearchAgent` with auction weighting
+  on by default and `RidgeAgent.estimate_tricks`, so it bids exactly like `ridge` and
+  plays cards exactly like `weighted` with the same seed (the auction weights still use
+  `RuleAgent`'s estimate for other players). It is the report's `rweighted`
+  (`report/experiments/tournament.py` uses it), and watch mode shows its ridge estimate.
 
 ## Known rough edges (check before relying on them)
 
